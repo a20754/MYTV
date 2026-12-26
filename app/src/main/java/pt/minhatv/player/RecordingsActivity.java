@@ -1,0 +1,72 @@
+package pt.minhatv.player;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+public class RecordingsActivity extends Activity {
+    private final List<File> files = new ArrayList<>();
+    private ArrayAdapter<String> adapter;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        int pad = Ui.dp(this, 16);
+        root.setPadding(pad, pad, pad, pad);
+        Ui.text(this, root, "Gravações", 22, Color.WHITE);
+        ListView list = new ListView(this);
+        root.addView(list, new LinearLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, i, id) -> options(files.get(i)));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        load();
+    }
+
+    private void load() {
+        files.clear();
+        adapter.clear();
+        File[] found = RecordService.folder(this).listFiles((d, n) -> n.endsWith(".ts"));
+        if (found == null) return;
+        Arrays.sort(found, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (File f : found) {
+            files.add(f);
+            boolean now = f.getName().equals(RecordService.current);
+            adapter.add((now ? "● A GRAVAR  " : "") + f.getName() + "  (" + f.length() / 1_000_000 + " MB)");
+        }
+    }
+
+    private void options(File f) {
+        boolean now = f.getName().equals(RecordService.current);
+        String[] items = {"Ver", now ? "Parar gravação" : "Apagar"};
+        new AlertDialog.Builder(this).setTitle(f.getName()).setItems(items, (d, i) -> {
+            if (i == 0) {
+                startActivity(new Intent(this, PlayerActivity.class).putExtra("file", f.getAbsolutePath()));
+            } else if (now) {
+                RecordService.requestStop();
+                Ui.toast(this, "A parar…");
+            } else {
+                f.delete();
+                load();
+            }
+        }).show();
+    }
+}

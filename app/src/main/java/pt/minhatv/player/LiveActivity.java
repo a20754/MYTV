@@ -1,0 +1,528 @@
+package pt.minhatv.player;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.AbsListView;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.PlayerView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Guia de TV: pré-visualização, programa atual e seguinte, e opções do canal. */
+public class LiveActivity extends Activity {
+    private static final String FAVORITES = "★ Favoritos";
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService guideWorker = Executors.newFixedThreadPool(2);
+    private final Map<String, List<Program>> guide = new HashMap<>();
+    private final Map<String, Long> fetched = new HashMap<>();
+    private final Set<String> fetching = new HashSet<>();
+    private final List<Portal.Entry> channels = new ArrayList<>();
+    private final List<Portal.Entry> categories = new ArrayList<>();
+
+    private Store store;
+    private Portal portal;
+    private PlayerView preview;
+    private ExoPlayer player;
+    private TextView groupButton, infoTitle, infoTime, infoText;
+    private ListView list;
+    private LinearLayout panel;
+    private Rows rows;
+    private Portal.Entry selected;
+    private String playingId = "";
+    private int request, streamRequest;
+    private boolean started;
+
+    private final Runnable previewSelected = () -> startPreview(selected);
+    private final Runnable loadVisible = this::loadGuide;
+    private final Runnable clock = new Runnable() {
+        @Override
+        public void run() {
+            loadGuide();
+            rows.notifyDataSetChanged();
+            showInfo();
+            ui.postDelayed(this, 60000);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        store = new Store(this);
+        int pad = Ui.dp(this, 10);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Ui.BG);
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(pad, pad, pad, pad);
+        root.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout top = new LinearLayout(this);
+        col.addView(top, new LinearLayout.LayoutParams(-1, 0, 2));
+        preview = new PlayerView(this);
+        preview.setUseController(false);
+        preview.setFocusable(false);
+        top.addView(preview, new LinearLayout.LayoutParams(0, -1, 2));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(pad, 0, 0, 0);
+        top.addView(info, new LinearLayout.LayoutParams(0, -1, 3));
+        infoTitle = Ui.text(this, info, "A carregar…", 18, Color.WHITE);
+        infoTime = Ui.text(this, info, "", 14, Ui.ACCENT);
+        infoText = Ui.text(this, info, "", 13, Color.LTGRAY);
+
+        groupButton = Ui.button(this, col, "Grupo", this::chooseGroup);
+        list = new ListView(this);
+        col.addView(list, new LinearLayout.LayoutParams(-1, 0, 3));
+        rows = new Rows();
+        list.setAdapter(rows);
+
+        panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(Color.rgb(24, 33, 56));
+        panel.setPadding(pad, pad, pad, pad);
+        panel.setVisibility(View.GONE);
+        panel.setClickable(true);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(panel);
+        FrameLayout.LayoutParams side = new FrameLayout.LayoutParams(Ui.dp(this, 300), -1);
+        side.gravity = android.view.Gravity.END;
+        root.addView(scroll, side);
+        setContentView(root);
+
+        list.setOnItemClickListener((p, v, i, id) -> {
+            Portal.Entry e = channels.get(i);
+            // Primeiro toque: pré-visualizar. Segundo toque no mesmo canal: ecrã inteiro.
+            if (e.id.equals(playingId)) fullScreen(e);
+            else {
+                select(e);
+                startPreview(e);
+            }
+        });
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            select(channels.get(i));
+            openPanel();
+            return true;
+        });
+        list.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
+                select(channels.get(i));
+                ui.removeCallbacks(previewSelected);
+                ui.postDelayed(previewSelected, 1200);
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> p) {
+            }
+        });
+        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(AbsListView v, int state) {
+            }
+
+            @Override
+            public void onScroll(AbsListView v, int first, int count, int total) {
+                ui.removeCallbacks(loadVisible);
+                ui.postDelayed(loadVisible, 500);
+            }
+        });
+
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        }
+
+        Ui.background(this, () -> {
+            portal = store.openPortal();
+            return portal.categories(false);
+        }, result -> {
+            BrowseActivity.portal = portal;
+            categories.add(new Portal.Entry(FAVORITES, FAVORITES, ""));
+            categories.addAll(result);
+            if (store.favorites().length() > 0 || categories.size() == 1) openGroup(categories.get(0));
+            else openGroup(categories.get(1));
+        }, this::failed);
+    }
+
+    private void failed(Exception e) {
+        infoTitle.setText("Não foi possível carregar");
+        infoText.setText(e.getMessage());
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                .setUserAgent("Lavf53.32.100")
+                .setAllowCrossProtocolRedirects(true);
+        player = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
+                .build();
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlayerError(PlaybackException error) {
+                Ui.toast(LiveActivity.this, "Não foi possível reproduzir (" + error.getErrorCodeName() + ")");
+            }
+        });
+        preview.setPlayer(player);
+        ui.post(clock);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        started = false;
+        ui.removeCallbacksAndMessages(null);
+        fetching.clear();
+        streamRequest++;
+        playingId = "";
+        if (player != null) player.release();
+        player = null;
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        guideWorker.shutdownNow();
+    }
+
+    private void chooseGroup() {
+        if (categories.isEmpty()) return;
+        String[] names = new String[categories.size()];
+        for (int i = 0; i < names.length; i++) names[i] = categories.get(i).name;
+        new AlertDialog.Builder(this).setTitle("Grupo")
+                .setItems(names, (d, i) -> openGroup(categories.get(i))).show();
+    }
+
+    private void openGroup(Portal.Entry group) {
+        groupButton.setText("Grupo: " + group.name + "   (manter premido um canal para opções)");
+        final int mine = ++request;
+        if (group.id.equals(FAVORITES)) {
+            List<Portal.Entry> out = new ArrayList<>();
+            JSONArray a = store.favorites();
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                out.add(new Portal.Entry(o.optString("id"), o.optString("name"), o.optString("data")));
+            }
+            showChannels(out);
+            return;
+        }
+        Ui.background(this, () -> portal.items(false, group.id, 1), result -> {
+            if (mine == request) showChannels(result.entries);
+        }, e -> {
+            if (mine == request) failed(e);
+        });
+    }
+
+    private void showChannels(List<Portal.Entry> result) {
+        channels.clear();
+        channels.addAll(result);
+        rows.notifyDataSetChanged();
+        list.setSelection(0);
+        list.requestFocus();
+        selected = channels.isEmpty() ? null : channels.get(0);
+        showInfo();
+        if (channels.isEmpty()) infoTitle.setText("Sem canais neste grupo");
+        ui.postDelayed(loadVisible, 300);
+    }
+
+    private void select(Portal.Entry e) {
+        selected = e;
+        showInfo();
+        fetch(e);
+    }
+
+    /** Pede o guia só dos canais visíveis. */
+    private void loadGuide() {
+        if (!started) return;
+        int first = list.getFirstVisiblePosition();
+        for (int i = first; i < Math.min(channels.size(), first + list.getChildCount() + 1); i++) {
+            fetch(channels.get(i));
+        }
+    }
+
+    private void fetch(Portal.Entry e) {
+        Long when = fetched.get(e.id);
+        if (portal == null || guideWorker.isShutdown() || fetching.contains(e.id)
+                || (when != null && System.currentTimeMillis() - when < 10 * 60000)) return;
+        fetching.add(e.id);
+        guideWorker.execute(() -> {
+            List<Program> result;
+            try {
+                result = portal.epg(e);
+            } catch (Exception ex) {
+                result = new ArrayList<>();
+            }
+            final List<Program> found = result;
+            ui.post(() -> {
+                fetching.remove(e.id);
+                fetched.put(e.id, System.currentTimeMillis());
+                guide.put(e.id, found);
+                rows.notifyDataSetChanged();
+                showInfo();
+            });
+        });
+    }
+
+    private List<Program> upcoming(Portal.Entry e) {
+        List<Program> out = new ArrayList<>();
+        List<Program> all = guide.get(e.id);
+        long now = System.currentTimeMillis() / 1000;
+        for (int i = 0; all != null && i < all.size(); i++) {
+            if (all.get(i).stop > now) out.add(all.get(i));
+        }
+        return out;
+    }
+
+    private static String hour(long seconds) {
+        return new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date(seconds * 1000));
+    }
+
+    private void showInfo() {
+        if (selected == null) {
+            infoTitle.setText("");
+            infoTime.setText("");
+            infoText.setText("");
+            return;
+        }
+        List<Program> next = upcoming(selected);
+        if (next.isEmpty()) {
+            infoTitle.setText(selected.name);
+            infoTime.setText("");
+            infoText.setText(guide.containsKey(selected.id) ? "Sem guia para este canal" : "");
+            return;
+        }
+        Program p = next.get(0);
+        infoTitle.setText(p.title);
+        infoTime.setText(selected.name + "  ·  " + hour(p.start) + " - " + hour(p.stop));
+        infoText.setText(p.description);
+    }
+
+    private void startPreview(Portal.Entry e) {
+        if (e == null || !started || e.id.equals(playingId)) return;
+        playingId = e.id;
+        final int mine = ++streamRequest;
+        if (player != null) player.stop();
+        Ui.background(this, () -> portal.streamUrl(false, e), url -> {
+            if (mine != streamRequest || player == null) return;
+            player.setMediaItem(MediaItem.fromUri(url));
+            player.prepare();
+            player.play();
+        }, ex -> {
+            if (mine != streamRequest) return;
+            playingId = "";
+            Ui.toast(this, ex.getMessage());
+        });
+    }
+
+    private void fullScreen(Portal.Entry e) {
+        int index = channels.indexOf(e);
+        if (index < 0) return;
+        ui.removeCallbacks(previewSelected);
+        BrowseActivity.entries.clear();
+        BrowseActivity.entries.addAll(channels);
+        startActivity(new Intent(this, PlayerActivity.class).putExtra("index", index));
+    }
+
+    private void openPanel() {
+        final Portal.Entry e = selected;
+        if (e == null) return;
+        ui.removeCallbacks(previewSelected);
+        panel.removeAllViews();
+        Ui.text(this, panel, e.name, 18, Ui.ACCENT);
+        View first = Ui.button(this, panel, "Ecrã inteiro", () -> {
+            closePanel();
+            fullScreen(e);
+        });
+        Ui.button(this, panel, RecordService.current == null ? "● Gravar" : "■ Parar gravação", () -> {
+            closePanel();
+            record(e);
+        });
+        Ui.button(this, panel, "Lembrete", () -> {
+            closePanel();
+            reminder(e);
+        });
+        Ui.button(this, panel, store.isFavorite(e.id) ? "Retirar dos favoritos" : "★ Adicionar aos favoritos", () -> {
+            closePanel();
+            try {
+                Ui.toast(this, store.toggleFavorite(e) ? "Adicionado aos favoritos" : "Retirado dos favoritos");
+                rows.notifyDataSetChanged();
+            } catch (Exception ex) {
+                Ui.toast(this, ex.getMessage());
+            }
+        });
+        Ui.button(this, panel, "Fechar", this::closePanel);
+        panel.setVisibility(View.VISIBLE);
+        first.requestFocus();
+    }
+
+    private void closePanel() {
+        panel.setVisibility(View.GONE);
+        list.requestFocus();
+    }
+
+    private void record(Portal.Entry e) {
+        if (RecordService.current != null) {
+            RecordService.requestStop();
+            Ui.toast(this, "A parar a gravação…");
+            return;
+        }
+        List<Program> next = upcoming(e);
+        List<String> labels = new ArrayList<>();
+        List<Integer> minutes = new ArrayList<>();
+        if (!next.isEmpty()) {
+            int left = (int) ((next.get(0).stop - System.currentTimeMillis() / 1000) / 60) + 2;
+            labels.add("Até ao fim do programa (" + hour(next.get(0).stop) + ")");
+            minutes.add(left);
+        }
+        for (int m : new int[]{30, 60, 120}) {
+            labels.add(m + " minutos");
+            minutes.add(m);
+        }
+        new AlertDialog.Builder(this).setTitle("Gravar agora")
+                .setItems(labels.toArray(new String[0]), (d, i) -> {
+                    // A pré-visualização é parada para não ocupar outra ligação ao fornecedor.
+                    ui.removeCallbacks(previewSelected);
+                    streamRequest++;
+                    playingId = "";
+                    if (player != null) player.stop();
+                    Ui.background(this, () -> portal.streamUrl(false, e), url -> {
+                        startService(new Intent(this, RecordService.class)
+                                .putExtra("url", url).putExtra("name", e.name).putExtra("minutes", (int) minutes.get(i)));
+                        Ui.toast(this, "A gravar. Veja em Gravações.");
+                    }, ex -> Ui.toast(this, ex.getMessage()));
+                }).show();
+    }
+
+    private void reminder(Portal.Entry e) {
+        final List<Program> later = new ArrayList<>();
+        long now = System.currentTimeMillis() / 1000;
+        for (Program p : upcoming(e)) if (p.start > now) later.add(p);
+        if (later.isEmpty()) {
+            Ui.toast(this, "O guia não tem próximos programas para este canal");
+            return;
+        }
+        String[] labels = new String[later.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Program p = later.get(i);
+            labels[i] = (Reminders.has(this, e.name, p.start) ? "✓ " : "") + hour(p.start) + "  " + p.title;
+        }
+        new AlertDialog.Builder(this).setTitle("Lembrar-me de").setItems(labels, (d, i) -> {
+            try {
+                Ui.toast(this, Reminders.toggle(this, e.name, later.get(i))
+                        ? "Lembrete criado" : "Lembrete retirado");
+            } catch (Exception ex) {
+                Ui.toast(this, ex.getMessage());
+            }
+        }).show();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int k = event.getKeyCode();
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (k == KeyEvent.KEYCODE_MENU) {
+            if (down) openPanel();
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_BACK && panel.getVisibility() == View.VISIBLE) {
+            if (!down) closePanel();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    /** Uma linha por canal: nome, programa atual e seguinte. */
+    private final class Rows extends BaseAdapter {
+        @Override
+        public int getCount() {
+            return channels.size();
+        }
+
+        @Override
+        public Object getItem(int i) {
+            return channels.get(i);
+        }
+
+        @Override
+        public long getItemId(int i) {
+            return i;
+        }
+
+        private TextView cell(LinearLayout row, int weight, int color) {
+            TextView t = new TextView(LiveActivity.this);
+            t.setTextColor(color);
+            t.setTextSize(14);
+            t.setSingleLine(true);
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setPadding(0, 0, Ui.dp(LiveActivity.this, 8), 0);
+            row.addView(t, new LinearLayout.LayoutParams(0, -2, weight));
+            return t;
+        }
+
+        @Override
+        public View getView(int i, View old, ViewGroup parent) {
+            LinearLayout row = (LinearLayout) old;
+            if (row == null) {
+                row = new LinearLayout(LiveActivity.this);
+                int v = Ui.dp(LiveActivity.this, 10);
+                row.setPadding(v, v, v, v);
+                cell(row, 3, Color.WHITE);
+                cell(row, 4, Ui.ACCENT);
+                cell(row, 4, Color.LTGRAY);
+            }
+            Portal.Entry e = channels.get(i);
+            List<Program> next = upcoming(e);
+            ((TextView) row.getChildAt(0)).setText((i + 1) + "  " + (store.isFavorite(e.id) ? "★ " : "") + e.name);
+            for (int c = 0; c < 2; c++) {
+                ((TextView) row.getChildAt(c + 1)).setText(c < next.size()
+                        ? hour(next.get(c).start) + " " + next.get(c).title : "");
+            }
+            return row;
+        }
+    }
+}

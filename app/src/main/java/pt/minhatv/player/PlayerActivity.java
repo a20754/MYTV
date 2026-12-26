@@ -19,12 +19,15 @@ public class PlayerActivity extends Activity {
     private ExoPlayer player;
     private boolean films;
     private int index, request;
+    private String file;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         films = getIntent().getBooleanExtra("films", false);
         index = getIntent().getIntExtra("index", 0);
+        file = getIntent().getStringExtra("file");
+        if (file != null) films = true; // gravação: sem mudança de canal
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         view = new PlayerView(this);
         setContentView(view);
@@ -34,7 +37,7 @@ public class PlayerActivity extends Activity {
     protected void onStart() {
         super.onStart();
         // Se o Android tiver fechado a app em segundo plano, a lista perdeu-se.
-        if (index >= BrowseActivity.entries.size()) {
+        if (file == null && index >= BrowseActivity.entries.size()) {
             finish();
             return;
         }
@@ -63,6 +66,12 @@ public class PlayerActivity extends Activity {
     }
 
     private void play() {
+        if (file != null) {
+            player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(new java.io.File(file)).toString()));
+            player.prepare();
+            player.play();
+            return;
+        }
         final Portal.Entry e = BrowseActivity.entries.get(index);
         final int mine = ++request;
         Ui.toast(this, e.name);

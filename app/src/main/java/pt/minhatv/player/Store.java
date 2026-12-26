@@ -14,7 +14,7 @@ import java.util.TimeZone;
 
 /** Identidade do aparelho e última configuração recebida do painel. */
 public final class Store {
-    public static final String VERSION = "1.0";
+    public static final String VERSION = "1.1";
     private final Context ctx;
     private final SharedPreferences p;
 
@@ -50,11 +50,43 @@ public final class Store {
     }
 
     public String panelUrl() {
-        return p.getString("panel", ctx.getString(R.string.panel_url)).trim();
+        // Definido ao gerar a app: o utilizador final não o pode mudar.
+        return ctx.getString(R.string.panel_url).trim();
     }
 
-    public void setPanelUrl(String url) {
-        p.edit().putString("panel", url.trim()).apply();
+    /** Favoritos, guardados por portal. */
+    public JSONArray favorites() {
+        try {
+            return new JSONArray(p.getString("fav:" + portalName(), "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    public boolean isFavorite(String id) {
+        JSONArray a = favorites();
+        for (int i = 0; i < a.length(); i++) {
+            if (a.optJSONObject(i).optString("id").equals(id)) return true;
+        }
+        return false;
+    }
+
+    /** Devolve true se o canal passou a favorito. */
+    public boolean toggleFavorite(Portal.Entry e) throws Exception {
+        JSONArray a = favorites(), out = new JSONArray();
+        boolean removed = false;
+        for (int i = 0; i < a.length(); i++) {
+            if (a.getJSONObject(i).optString("id").equals(e.id)) removed = true;
+            else out.put(a.getJSONObject(i));
+        }
+        if (!removed) out.put(new JSONObject().put("id", e.id).put("name", e.name).put("data", e.data));
+        p.edit().putString("fav:" + portalName(), out.toString()).apply();
+        return !removed;
+    }
+
+    private String portalName() {
+        JSONObject o = portals().optJSONObject(selectedPortal());
+        return o == null ? "" : o.optString("name");
     }
 
     public JSONObject config() {

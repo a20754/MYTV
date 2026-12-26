@@ -17,7 +17,7 @@ public final class StalkerPortal implements Portal {
 
     private final String url, mac, timezone;
     private String endpoint;
-    private String token = "";
+    private volatile String token = "";
     private JSONArray channels;
 
     public StalkerPortal(String url, String mac, String timezone) {
@@ -53,7 +53,7 @@ public final class StalkerPortal implements Portal {
                 root + dir + "/server/load.php",
                 root + "/portal.php",
                 root + "/stalker_portal/server/load.php"};
-        Exception last = null;
+        Exception last = null, notFound = null;
         for (String c : candidates) {
             endpoint = c;
             try {
@@ -67,10 +67,14 @@ public final class StalkerPortal implements Portal {
                 }
             } catch (Exception e) {
                 token = "";
-                last = e;
+                // Um 404 só diz que este caminho não existe: não esconde um erro mais útil.
+                if (String.valueOf(e.getMessage()).contains("404")) notFound = e;
+                else last = e;
             }
         }
-        throw new IOException("Não foi possível ligar ao portal" + (last == null ? "" : ": " + last.getMessage()));
+        if (last == null) last = notFound;
+        throw new IOException("Portal Stalker: não foi possível ligar" + (last == null ? "" : " (" + last.getMessage() + ")")
+                + ". Confirme o endereço e se o MAC está ativo.");
     }
 
     private Object call(String query) throws Exception {
@@ -121,6 +125,22 @@ public final class StalkerPortal implements Portal {
             }
         }
         return new Page(out, false);
+    }
+
+    @Override
+    public List<Program> epg(Entry channel) throws Exception {
+        connect();
+        // Sem repetição: um portal sem guia não deve obrigar a novo início de sessão.
+        Object js = raw("type=itv&action=get_short_epg&size=8&ch_id=" + Http.enc(channel.id));
+        List<Program> out = new ArrayList<>();
+        if (!(js instanceof JSONArray)) return out;
+        JSONArray a = (JSONArray) js;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            out.add(new Program(o.optString("name"), o.optString("descr"),
+                    o.optLong("start_timestamp"), o.optLong("stop_timestamp")));
+        }
+        return out;
     }
 
     @Override

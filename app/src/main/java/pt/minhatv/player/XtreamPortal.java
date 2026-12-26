@@ -16,10 +16,41 @@ public final class XtreamPortal implements Portal {
     }
 
     private JSONArray api(String query) throws Exception {
-        String body = Http.get(base + "/player_api.php?username=" + Http.enc(user)
-                + "&password=" + Http.enc(pass) + query, null).trim();
+        String body = request(query);
         if (!body.startsWith("[")) throw new Exception("O portal recusou o utilizador ou a palavra-passe.");
         return new JSONArray(body);
+    }
+
+    private String request(String query) throws Exception {
+        try {
+            return Http.get(base + "/player_api.php?username=" + Http.enc(user)
+                    + "&password=" + Http.enc(pass) + query, null).trim();
+        } catch (java.io.IOException e) {
+            throw new java.io.IOException("Portal Xtream: " + e.getMessage()
+                    + ". Confirme no painel o tipo e o endereço do portal.");
+        }
+    }
+
+    private static String decode(String s) {
+        try {
+            return new String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    @Override
+    public List<Program> epg(Entry channel) throws Exception {
+        List<Program> out = new ArrayList<>();
+        String body = request("&action=get_short_epg&limit=8&stream_id=" + Http.enc(channel.id));
+        if (!body.startsWith("{")) return out;
+        JSONArray a = new JSONObject(body).optJSONArray("epg_listings");
+        for (int i = 0; a != null && i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            out.add(new Program(decode(o.optString("title")), decode(o.optString("description")),
+                    o.optLong("start_timestamp"), o.optLong("stop_timestamp")));
+        }
+        return out;
     }
 
     @Override

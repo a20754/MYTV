@@ -38,4 +38,7 @@ public interface Portal {
     Page items(boolean films, String categoryId, int page) throws Exception;
 
     String streamUrl(boolean films, Entry e) throws Exception;
+
+    /** Programa atual e seguintes de um canal. Lista vazia se o portal não tiver guia. */
+    List<Program> epg(Entry channel) throws Exception;
 }

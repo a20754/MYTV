@@ -7,9 +7,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -50,13 +48,13 @@ public class MainActivity extends Activity {
         status = Ui.text(this, col, "", 16, Color.WHITE);
         vpnStatus = Ui.text(this, col, "", 16, Color.WHITE);
 
-        tv = Ui.button(this, col, "TV em direto", () -> browse(false));
+        tv = Ui.button(this, col, "TV em direto e guia", () -> startActivity(new Intent(this, LiveActivity.class)));
         films = Ui.button(this, col, "Filmes", () -> browse(true));
+        Ui.button(this, col, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
         portalButton = Ui.button(this, col, "Portal", this::choosePortal);
         vpnButton = Ui.button(this, col, "Ligar VPN", this::toggleVpn);
         vpnChoose = Ui.button(this, col, "Servidor VPN", this::chooseVpn);
         Ui.button(this, col, "Atualizar do painel", () -> sync(true));
-        Ui.button(this, col, "Endereço do painel", this::editPanel);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
@@ -64,6 +62,7 @@ public class MainActivity extends Activity {
         setContentView(scroll);
         tv.requestFocus();
         refresh();
+        Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
     }
 
     @Override
@@ -194,17 +193,5 @@ public class MainActivity extends Activity {
             if (vpn.isOn()) startVpn(store.selectedVpn());
             refresh();
         }).show();
-    }
-
-    private void editPanel() {
-        EditText e = new EditText(this);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        e.setText(store.panelUrl());
-        new AlertDialog.Builder(this).setTitle("Endereço do painel (…/api.php)").setView(e)
-                .setPositiveButton("Guardar", (d, i) -> {
-                    store.setPanelUrl(e.getText().toString());
-                    sync(true);
-                })
-                .setNegativeButton("Cancelar", null).show();
     }
 }
