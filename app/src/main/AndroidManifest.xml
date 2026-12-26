@@ -8,9 +8,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <queries>
-        <package android:name="de.blinkt.openvpn" />
-    </queries>
     <!-- usesCleartextTraffic: muitos portais IPTV só funcionam em http. O painel exige https. -->
     <application
         android:allowBackup="false"

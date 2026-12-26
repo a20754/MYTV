@@ -115,7 +115,10 @@ public class MainActivity extends Activity {
                     if (list.length == 0) Ui.toast(MainActivity.this, "Sem programas agendados. Crie um lembrete num canal.");
                     else new AlertDialog.Builder(MainActivity.this).setTitle("Cronograma").setItems(list, null).show();
                 }
-                else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
+                else if (what.equals("vpn")) {
+                    if (vpnButton.isEnabled()) toggleVpn();
+                    else Ui.toast(MainActivity.this, "Adicione uma VPN no painel e atualize a lista");
+                }
                 else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
                 else if (what.equals("sync")) {
                     sync(true);
@@ -152,7 +155,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == Vpn.REQ_API || request == Vpn.REQ_VPN) {
+        if (request == Vpn.REQ_VPN) {
             if (result == RESULT_OK) vpn.proceed();
             else vpn.cancel();
         }
@@ -195,8 +198,7 @@ public class MainActivity extends Activity {
     private void startVpn(JSONObject v) {
         store.setActiveVpn(v.toString());
         String key = "vpn" + v.optInt("id");
-        // Só pede dados se o ficheiro .ovpn exigir utilizador e palavra-passe.
-        if (!v.optString("username").isEmpty() || !v.optString("config").matches("(?s).*(^|\\n)[ \\t]*auth-user-pass[ \\t\\r]*(\\n.*|$)")) {
+        if (!v.optString("username").isEmpty()) {
             vpn.connect(v);
         } else if (store.account(key, "user").isEmpty()) {
             login("VPN: " + v.optString("name"), key, () -> startVpn(v));
@@ -299,7 +301,7 @@ public class MainActivity extends Activity {
         String state = vpn.state();
         String label = state.equals("CONNECTED") ? "ligada" : vpn.isOn() ? "a ligar…"
                 : state.equals("AUTH_FAILED") ? "utilizador ou palavra-passe recusados" : "desligada";
-        if (state.startsWith("Erro") || state.startsWith("Instale")) label = state;
+        if (state.startsWith("Erro")) label = state;
         JSONObject v = store.selectedVpn();
         vpnStatus.setText("VPN: " + label + (v == null ? "" : " · " + v.optString("name")));
         vpnButton.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
@@ -312,7 +314,7 @@ public class MainActivity extends Activity {
         films.setEnabled(portal != null);
         try {
             state = new JSONObject().put("status", msg).put("vpn", vpnStatus.getText().toString())
-                    .put("portal", portalButton.getText().toString()).put("mac", store.mac()).toString();
+                    .put("portal", portalButton.getText().toString()).put("mac", store.mac()).put("vpnOn", vpn.isOn()).toString();
         } catch (org.json.JSONException ignored) {
         }
     }

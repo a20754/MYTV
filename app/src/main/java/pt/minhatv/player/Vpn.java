@@ -1,24 +1,28 @@
 package pt.minhatv.player;
 
 import android.app.Activity;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.content.ServiceConnection;
-import android.net.Uri;
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Ikev2VpnProfile;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.net.VpnManager;
+import android.os.Build;
 import android.os.Handler;
-import android.os.IBinder;
 import android.os.Looper;
 
 import org.json.JSONObject;
 
-import de.blinkt.openvpn.api.IOpenVPNAPIService;
-import de.blinkt.openvpn.api.IOpenVPNStatusCallback;
+import java.io.ByteArrayInputStream;
+import java.security.cert.CertificateFactory;
+import java.security.cert.X509Certificate;
 
-/** Controla a app "OpenVPN for Android" através da API externa oficial. */
+/** VPN IKEv2 do próprio Android (11 ou superior), sem outras aplicações. */
 public final class Vpn {
-    public static final String PACKAGE = "de.blinkt.openvpn";
-    public static final int REQ_API = 41, REQ_VPN = 42;
+    public static final int REQ_VPN = 42;
 
     public interface Listener {
         void onVpnState(String state);
@@ -27,14 +31,41 @@ public final class Vpn {
     private final Activity activity;
     private final Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private IOpenVPNAPIService service;
-    private JSONObject pending;
-    private boolean bound;
     private String state = "NOPROCESS";
+    private boolean bound;
+
+    private final Runnable timeout = () -> {
+        if (!state.equals("CONNECTING")) return;
+        stop();
+        set("Erro VPN: sem resposta. Confirme o endereço, o utilizador e a senha.");
+        Ui.toast(activity(), state);
+    };
+
+    private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onAvailable(Network n) {
+            ui.removeCallbacks(timeout);
+            set("CONNECTED");
+        }
+
+        @Override
+        public void onLost(Network n) {
+            set("NOPROCESS");
+        }
+    };
 
     public Vpn(Activity a, Listener l) {
         activity = a;
         listener = l;
+    }
+
+    private Activity activity() {
+        return activity;
+    }
+
+    private void set(String s) {
+        state = s;
+        listener.onVpnState(s);
     }
 
     public String state() {
@@ -42,114 +73,102 @@ public final class Vpn {
     }
 
     public boolean isOn() {
-        return !state.equals("NOPROCESS") && !state.equals("EXITING") && !state.equals("AUTH_FAILED");
+        return state.equals("CONNECTED") || state.equals("CONNECTING");
     }
 
-    private final IOpenVPNStatusCallback callback = new IOpenVPNStatusCallback.Stub() {
-        @Override
-        public void newStatus(String uuid, final String s, String message, String level) {
-            ui.post(() -> {
-                state = s == null ? "NOPROCESS" : s;
-                listener.onVpnState(state);
-            });
-        }
-    };
-
-    private final ServiceConnection connection = new ServiceConnection() {
-        @Override
-        public void onServiceConnected(ComponentName name, IBinder binder) {
-            service = IOpenVPNAPIService.Stub.asInterface(binder);
-            proceed();
-        }
-
-        @Override
-        public void onServiceDisconnected(ComponentName name) {
-            service = null;
-        }
-    };
-
-    public boolean installed() {
-        try {
-            activity.getPackageManager().getPackageInfo(PACKAGE, 0);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    public void openInstallPage() {
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + PACKAGE)));
-        } catch (Exception e) {
-            listener.onVpnState("Instale a app \"OpenVPN for Android\" (de.blinkt.openvpn)");
-        }
+    private ConnectivityManager connectivity() {
+        return (ConnectivityManager) activity.getSystemService(Context.CONNECTIVITY_SERVICE);
     }
 
     public void bind() {
-        if (bound || !installed()) return;
-        Intent i = new Intent(IOpenVPNAPIService.class.getName());
-        i.setPackage(PACKAGE);
-        bound = activity.bindService(i, connection, Context.BIND_AUTO_CREATE);
+        if (bound) return;
+        NetworkRequest r = new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build();
+        connectivity().registerNetworkCallback(r, network, ui);
+        bound = true;
     }
 
     public void unbind() {
-        if (!bound) return;
-        try {
-            if (service != null) service.unregisterStatusCallback(callback);
-        } catch (Exception ignored) {
-            // o serviço pode já ter terminado
-        }
-        activity.unbindService(connection);
+        ui.removeCallbacks(timeout);
+        if (bound) connectivity().unregisterNetworkCallback(network);
         bound = false;
-        service = null;
+    }
+
+    private boolean supported() {
+        return Build.VERSION.SDK_INT >= 30
+                && activity.getPackageManager().hasSystemFeature(PackageManager.FEATURE_IPSEC_TUNNELS);
     }
 
     public void connect(JSONObject vpn) {
-        if (!installed()) {
-            openInstallPage();
+        if (!supported()) {
+            fail("este aparelho não suporta IKEv2 (precisa de Android 11 ou superior)");
             return;
         }
-        pending = vpn;
-        if (service == null) bind();
-        else proceed();
+        String server = vpn.optString("server").trim();
+        if (server.isEmpty()) {
+            fail("falta o endereço do servidor IKEv2 no painel");
+            return;
+        }
+        try {
+            X509Certificate ca = null;
+            String pem = vpn.optString("config");
+            if (pem.contains("BEGIN CERTIFICATE")) {
+                ca = (X509Certificate) CertificateFactory.getInstance("X.509")
+                        .generateCertificate(new ByteArrayInputStream(pem.getBytes("UTF-8")));
+            }
+            Ikev2VpnProfile profile = new Ikev2VpnProfile.Builder(server, vpn.optString("username"))
+                    .setAuthUsernamePassword(vpn.optString("username"), vpn.optString("password"), ca)
+                    .build();
+            Intent ask = manager().provisionVpnProfile(profile);
+            if (ask != null) activity.startActivityForResult(ask, REQ_VPN);
+            else proceed();
+        } catch (Exception e) {
+            fail(e.getMessage());
+        }
+    }
+
+    private VpnManager manager() {
+        return activity.getSystemService(VpnManager.class);
+    }
+
+    /** Liga o perfil já autorizado. */
+    @SuppressWarnings("deprecation")
+    public void proceed() {
+        if (!supported()) return;
+        try {
+            ui.removeCallbacks(timeout);
+            manager().startProvisionedVpnProfile();
+            set("CONNECTING");
+            ui.postDelayed(timeout, 30000);
+        } catch (Exception e) {
+            fail(e.getMessage());
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void stop() {
+        if (!supported()) return;
+        try {
+            manager().stopProvisionedVpnProfile();
+        } catch (Exception ignored) {
+            // não havia perfil ligado
+        }
     }
 
     public void disconnect() {
-        pending = null;
-        try {
-            if (service != null) service.disconnect();
-        } catch (Exception e) {
-            listener.onVpnState("Erro VPN: " + e.getMessage());
-        }
-    }
-
-    /** Pede as autorizações em falta e depois liga. Chamado de novo após cada autorização. */
-    public void proceed() {
-        if (service == null) return;
-        try {
-            Intent ask = service.prepare(activity.getPackageName());
-            if (ask != null) {
-                // Só pede quando o utilizador quer ligar, para não incomodar ao abrir.
-                if (pending != null) activity.startActivityForResult(ask, REQ_API);
-                return;
-            }
-            service.registerStatusCallback(callback);
-            if (pending == null) return;
-            ask = service.prepareVPNService();
-            if (ask != null) {
-                activity.startActivityForResult(ask, REQ_VPN);
-                return;
-            }
-            service.startVPN(OvpnConfig.withAuth(pending.getString("config"),
-                    pending.optString("username"), pending.optString("password")));
-            pending = null;
-        } catch (Exception e) {
-            pending = null;
-            listener.onVpnState("Erro VPN: " + e.getMessage());
-        }
+        ui.removeCallbacks(timeout);
+        stop();
+        set("NOPROCESS");
     }
 
     public void cancel() {
-        pending = null;
+        set("NOPROCESS");
+    }
+
+    private void fail(String why) {
+        set("Erro VPN: " + why);
+        Ui.toast(activity, state);
     }
 }
