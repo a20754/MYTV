@@ -96,6 +96,7 @@ public final class XtreamPortal implements Portal {
             Entry e = new Entry(o.optString("series_id"), o.optString("name"), "");
             e.logo = o.optString("cover");
             e.info = describe(o);
+            e.backdrop = backdrop(o);
             out.add(e);
         }
         return out;
@@ -113,9 +114,16 @@ public final class XtreamPortal implements Portal {
         return s.toString();
     }
 
-    String filmInfo(String id) throws Exception {
-        JSONObject o = new JSONObject(request("&action=get_vod_info&vod_id=" + Http.enc(id))).optJSONObject("info");
-        return o == null ? "" : describe(o);
+    private static String backdrop(JSONObject o) {
+        JSONArray a = o.optJSONArray("backdrop_path");
+        return a == null ? "" : a.optString(0);
+    }
+
+    String filmInfo(Entry e) throws Exception {
+        JSONObject o = new JSONObject(request("&action=get_vod_info&vod_id=" + Http.enc(e.id))).optJSONObject("info");
+        if (o == null) return "";
+        e.backdrop = backdrop(o);
+        return describe(o);
     }
 
     List<Entry> episodes(String id) throws Exception {

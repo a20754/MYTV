@@ -10,7 +10,7 @@ public interface Portal {
         /** Stalker: "cmd" do canal. Xtream: extensão do ficheiro. */
         public final String data;
         /** Capa ou logótipo, texto descritivo e dias de catch-up (vêm do fornecedor). */
-        public String logo = "", info = "";
+        public String logo = "", info = "", backdrop = "";
         public int archive;
 
         public Entry(String id, String name, String data) {

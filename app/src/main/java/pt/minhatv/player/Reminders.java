@@ -60,6 +60,21 @@ final class Reminders {
         return !removed;
     }
 
+    static String[] list(Context c) {
+        JSONArray a = load(c);
+        java.util.List<String> out = new java.util.ArrayList<>();
+        java.text.DateFormat f = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.ROOT);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            long start = o.optLong("start") * 1000;
+            if (start > System.currentTimeMillis()) {
+                out.add(f.format(new java.util.Date(start)) + "  " + o.optString("channel") + " - " + o.optString("title"));
+            }
+        }
+        java.util.Collections.sort(out);
+        return out.toArray(new String[0]);
+    }
+
     static void schedule(Context c) {
         JSONArray a = load(c);
         long now = System.currentTimeMillis();

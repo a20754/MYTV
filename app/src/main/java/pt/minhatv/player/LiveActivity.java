@@ -104,11 +104,11 @@ public class LiveActivity extends Activity {
 
         LinearLayout leftCol = new LinearLayout(this);
         leftCol.setOrientation(LinearLayout.VERTICAL);
-        col.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 3));
+        col.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setPadding(pad, 0, 0, 0);
-        col.addView(info, new LinearLayout.LayoutParams(0, -1, 2));
+        col.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
         android.widget.TextClock time = new android.widget.TextClock(this);
         time.setFormat24Hour("HH:mm  |  EEE, d MMM");
         time.setFormat12Hour("HH:mm  |  EEE, d MMM");
@@ -117,6 +117,8 @@ public class LiveActivity extends Activity {
         info.addView(time);
         preview = new PlayerView(this);
         preview.setUseController(false);
+        preview.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
+        preview.setBackgroundColor(Color.BLACK);
         preview.setFocusable(false);
         FrameLayout video = new FrameLayout(this);
         video.addView(preview, new FrameLayout.LayoutParams(-1, -1));
@@ -128,12 +130,13 @@ public class LiveActivity extends Activity {
         touch.setFocusable(false);
         video.addView(touch, new FrameLayout.LayoutParams(-1, -1));
         info.addView(video, new LinearLayout.LayoutParams(-1, 0, 1));
+        video.setMinimumHeight(Ui.dp(this, 160));
         infoTitle = Ui.text(this, info, "A carregar…", 18, Color.WHITE);
         infoTime = Ui.text(this, info, "", 13, Ui.ACCENT);
         progress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         info.addView(progress, new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
         infoText = Ui.text(this, info, "", 12, Color.LTGRAY);
-        infoText.setLines(6);
+        infoText.setMaxLines(5);
 
         LinearLayout bar = new LinearLayout(this);
         leftCol.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -182,7 +185,7 @@ public class LiveActivity extends Activity {
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
                 select(channels.get(i));
                 ui.removeCallbacks(previewSelected);
-                ui.postDelayed(previewSelected, 1200);
+                ui.postDelayed(previewSelected, 500);
             }
 
             @Override

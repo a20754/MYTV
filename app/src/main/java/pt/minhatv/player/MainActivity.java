@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
                 else if (what.equals("portal")) choosePortal();
                 else if (what.equals("account")) account();
                 else if (what.equals("series")) series();
+                else if (what.equals("schedule")) {
+                    String[] list = Reminders.list(MainActivity.this);
+                    if (list.length == 0) Ui.toast(MainActivity.this, "Sem programas agendados. Crie um lembrete num canal.");
+                    else new AlertDialog.Builder(MainActivity.this).setTitle("Cronograma").setItems(list, null).show();
+                }
                 else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
                 else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
                 else if (what.equals("sync")) {
@@ -191,7 +196,7 @@ public class MainActivity extends Activity {
         store.setActiveVpn(v.toString());
         String key = "vpn" + v.optInt("id");
         // Só pede dados se o ficheiro .ovpn exigir utilizador e palavra-passe.
-        if (!v.optString("config").matches("(?s).*(^|\\n)[ \\t]*auth-user-pass[ \\t\\r]*(\\n.*|$)")) {
+        if (!v.optString("username").isEmpty() || !v.optString("config").matches("(?s).*(^|\\n)[ \\t]*auth-user-pass[ \\t\\r]*(\\n.*|$)")) {
             vpn.connect(v);
         } else if (store.account(key, "user").isEmpty()) {
             login("VPN: " + v.optString("name"), key, () -> startVpn(v));

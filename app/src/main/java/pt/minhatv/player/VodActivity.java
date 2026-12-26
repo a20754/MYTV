@@ -24,7 +24,7 @@ public class VodActivity extends Activity {
     private XtreamPortal portal;
     private boolean series;
     private ArrayAdapter<Portal.Entry> categories, items;
-    private ImageView cover;
+    private ImageView cover, back;
     private TextView title, info;
     private Portal.Entry selected;
     private int request;
@@ -40,29 +40,55 @@ public class VodActivity extends Activity {
         root.addView(left, new LinearLayout.LayoutParams(0, -1, 2));
         GridView grid = new GridView(this);
         grid.setNumColumns(4);
+        grid.setDrawSelectorOnTop(true);
+        grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.argb(90, 25, 211, 240)));
         root.addView(grid, new LinearLayout.LayoutParams(0, -1, 5));
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         cover = new ImageView(this);
-        side.addView(cover, new LinearLayout.LayoutParams(-1, Ui.dp(this, 180)));
+        side.addView(cover, new LinearLayout.LayoutParams(-1, Ui.dp(this, 240)));
         title = Ui.text(this, side, "A carregar…", 18, Ui.ACCENT);
         info = Ui.text(this, side, "", 13, Color.LTGRAY);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(side);
         root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 3));
-        setContentView(root);
+        android.widget.FrameLayout screen = new android.widget.FrameLayout(this);
+        screen.setBackgroundColor(Ui.BG);
+        back = new ImageView(this);
+        back.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        back.setAlpha(0.3f);
+        screen.addView(back);
+        root.setBackgroundColor(Color.TRANSPARENT);
+        screen.addView(root);
+        setContentView(screen);
+        Ui.button(this, side, "▶  Ver", () -> {
+            if (selected != null) play(selected);
+        });
 
         categories = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
         items = new ArrayAdapter<Portal.Entry>(this, 0) {
             @Override
             public View getView(int i, View old, ViewGroup parent) {
-                ImageView v = old != null ? (ImageView) old : new ImageView(VodActivity.this);
-                v.setLayoutParams(new GridView.LayoutParams(-1, Ui.dp(VodActivity.this, 150)));
-                int p = Ui.dp(VodActivity.this, 4);
-                v.setPadding(p, p, p, p);
-                v.setContentDescription(getItem(i).name);
-                Img.load(v, getItem(i).logo);
-                return v;
+                LinearLayout cell = (LinearLayout) old;
+                if (cell == null) {
+                    cell = new LinearLayout(VodActivity.this);
+                    cell.setOrientation(LinearLayout.VERTICAL);
+                    int p = Ui.dp(VodActivity.this, 5);
+                    cell.setPadding(p, p, p, p);
+                    ImageView image = new ImageView(VodActivity.this);
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    image.setBackgroundColor(Color.rgb(32, 45, 74));
+                    cell.addView(image, new LinearLayout.LayoutParams(-1, Ui.dp(VodActivity.this, 160)));
+                    TextView name = new TextView(VodActivity.this);
+                    name.setTextColor(Color.WHITE);
+                    name.setTextSize(12);
+                    name.setSingleLine(true);
+                    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    cell.addView(name);
+                }
+                Img.load((ImageView) cell.getChildAt(0), getItem(i).logo);
+                ((TextView) cell.getChildAt(1)).setText(getItem(i).name);
+                return cell;
             }
         };
         left.setAdapter(categories);
@@ -111,10 +137,14 @@ public class VodActivity extends Activity {
         title.setText(e.name);
         info.setText(e.info);
         Img.load(cover, e.logo);
+        Img.load(back, e.backdrop);
         if (!series && e.info.isEmpty()) {
-            Ui.background(this, () -> portal.filmInfo(e.id), text -> {
+            Ui.background(this, () -> portal.filmInfo(e), text -> {
                 e.info = text;
-                if (selected == e) info.setText(text);
+                if (selected == e) {
+                    info.setText(text);
+                    Img.load(back, e.backdrop);
+                }
             }, x -> { });
         }
     }
