@@ -14,7 +14,7 @@ import java.util.TimeZone;
 
 /** Identidade do aparelho e última configuração recebida do painel. */
 public final class Store {
-    public static final String VERSION = "1.3";
+    public static final String VERSION = "1.4";
     private final Context ctx;
     private final SharedPreferences p;
 
@@ -165,11 +165,20 @@ public final class Store {
         return a.optJSONObject(0);
     }
 
+    /** Utilizador e palavra-passe escritos na app; nunca vêm do painel nem saem do aparelho. */
+    public String account(String key, String field) {
+        return p.getString("acc:" + key + ":" + field, "");
+    }
+
+    public void saveAccount(String key, String user, String pass) {
+        p.edit().putString("acc:" + key + ":user", user).putString("acc:" + key + ":pass", pass).apply();
+    }
+
     public Portal openPortal() throws Exception {
         JSONObject o = portals().optJSONObject(selectedPortal());
         if (o == null) throw new Exception("Sem portais. Atribua um portal a este aparelho no painel.");
         if ("xtream".equals(o.optString("type"))) {
-            return new XtreamPortal(o.getString("url"), o.optString("username"), o.optString("password"));
+            return new XtreamPortal(o.getString("url"), account(o.getString("url"), "user"), account(o.getString("url"), "pass"));
         }
         return new StalkerPortal(o.getString("url"), config().optString("portal_mac", mac()), TimeZone.getDefault().getID());
     }

@@ -50,10 +50,11 @@ public class MainActivity extends Activity {
         status = Ui.text(this, col, "", 16, Color.WHITE);
         vpnStatus = Ui.text(this, col, "", 16, Color.WHITE);
 
-        tv = Ui.button(this, col, "TV em direto e guia", () -> startActivity(new Intent(this, LiveActivity.class)));
-        films = Ui.button(this, col, "Filmes", () -> browse(true));
+        tv = Ui.button(this, col, "TV em direto e guia", () -> open(false));
+        films = Ui.button(this, col, "Filmes", () -> open(true));
         Ui.button(this, col, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
         portalButton = Ui.button(this, col, "Portal", this::choosePortal);
+        Ui.button(this, col, "Conta (utilizador e palavra-passe)", this::account);
         vpnButton = Ui.button(this, col, "Ligar VPN", this::toggleVpn);
         vpnChoose = Ui.button(this, col, "Servidor VPN", this::chooseVpn);
         Ui.button(this, col, "Atualizar do painel", () -> sync(true));
@@ -120,6 +121,7 @@ public class MainActivity extends Activity {
                 else if (what.equals("films") && films.isEnabled()) films.performClick();
                 else if (what.equals("records")) startActivity(new Intent(MainActivity.this, RecordingsActivity.class));
                 else if (what.equals("portal")) choosePortal();
+                else if (what.equals("account")) account();
                 else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
                 else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
                 else if (what.equals("sync")) {
@@ -199,7 +201,83 @@ public class MainActivity extends Activity {
 
     private void startVpn(JSONObject v) {
         store.setActiveVpn(v.toString());
-        vpn.connect(v);
+        String key = "vpn" + v.optInt("id");
+        // Só pede dados se o ficheiro .ovpn exigir utilizador e palavra-passe.
+        if (!v.optString("config").matches("(?s).*(^|\\n)[ \\t]*auth-user-pass[ \\t\\r]*(\\n.*|$)")) {
+            vpn.connect(v);
+        } else if (store.account(key, "user").isEmpty()) {
+            login("VPN: " + v.optString("name"), key, () -> startVpn(v));
+        } else {
+            try {
+                vpn.connect(new JSONObject(v.toString()).put("username", store.account(key, "user"))
+                        .put("password", store.account(key, "pass")));
+            } catch (org.json.JSONException e) {
+                Ui.toast(this, e.getMessage());
+            }
+        }
+    }
+
+    private JSONObject currentPortal() {
+        return store.portals().optJSONObject(store.selectedPortal());
+    }
+
+    private void open(boolean isFilms) {
+        JSONObject o = currentPortal();
+        if (o == null) return;
+        String url = o.optString("url");
+        if ("xtream".equals(o.optString("type")) && store.account(url, "user").isEmpty()) {
+            login(o.optString("name"), url, () -> open(isFilms));
+        } else if (isFilms) {
+            browse(true);
+        } else {
+            startActivity(new Intent(this, LiveActivity.class));
+        }
+    }
+
+    /** Alterar os dados guardados do portal e, se houver, da VPN. */
+    private void account() {
+        JSONObject o = currentPortal(), v = store.selectedVpn();
+        java.util.List<String> names = new java.util.ArrayList<>(), keys = new java.util.ArrayList<>();
+        if (o != null && "xtream".equals(o.optString("type"))) {
+            names.add(o.optString("name"));
+            keys.add(o.optString("url"));
+        }
+        if (v != null) {
+            names.add("VPN: " + v.optString("name"));
+            keys.add("vpn" + v.optInt("id"));
+        }
+        if (names.isEmpty()) {
+            Ui.toast(this, "Este portal usa o MAC do aparelho");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Conta").setItems(names.toArray(new String[0]),
+                (d, i) -> login(names.get(i), keys.get(i), () -> { })).show();
+    }
+
+    private void login(String title, String key, Runnable then) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        android.widget.EditText user = new android.widget.EditText(this);
+        android.widget.EditText pass = new android.widget.EditText(this);
+        user.setHint("Utilizador");
+        user.setSingleLine(true);
+        user.setText(store.account(key, "user"));
+        pass.setHint("Palavra-passe");
+        pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(user);
+        box.addView(pass);
+        new AlertDialog.Builder(this).setTitle(title).setView(box)
+                .setPositiveButton("Entrar", (d, w) -> {
+                    String u = user.getText().toString().trim(), s = pass.getText().toString().trim();
+                    if (u.isEmpty() || s.isEmpty()) {
+                        Ui.toast(this, "Preencha os dois campos");
+                        return;
+                    }
+                    store.saveAccount(key, u, s);
+                    then.run();
+                })
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private void refresh() {
