@@ -113,6 +113,8 @@ public class LiveActivity extends Activity {
         time.setFormat24Hour("HH:mm  |  EEE, d MMM");
         time.setFormat12Hour("HH:mm  |  EEE, d MMM");
         time.setTextColor(Color.WHITE);
+        time.setTextSize(18);
+        time.setIncludeFontPadding(false);
         time.setGravity(android.view.Gravity.END);
         info.addView(time);
         preview = new PlayerView(this);
@@ -129,14 +131,19 @@ public class LiveActivity extends Activity {
         });
         touch.setFocusable(false);
         video.addView(touch, new FrameLayout.LayoutParams(-1, -1));
-        info.addView(video, new LinearLayout.LayoutParams(-1, 0, 1));
-        video.setMinimumHeight(Ui.dp(this, 160));
+        // Pré-visualização pequena (16:9, 32% da altura) para o guia ficar mais acima.
+        int videoHeight = Math.round(Math.min(getResources().getDisplayMetrics().heightPixels,
+                getResources().getDisplayMetrics().widthPixels) * 0.32f);
+        LinearLayout.LayoutParams videoSize = new LinearLayout.LayoutParams(videoHeight * 16 / 9, videoHeight);
+        videoSize.gravity = android.view.Gravity.END;
+        videoSize.topMargin = Ui.dp(this, 6);
+        info.addView(video, videoSize);
         infoTitle = Ui.text(this, info, "A carregar…", 18, Color.WHITE);
         infoTime = Ui.text(this, info, "", 13, Ui.ACCENT);
         progress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         info.addView(progress, new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
         infoText = Ui.text(this, info, "", 12, Color.LTGRAY);
-        infoText.setMaxLines(5);
+        infoText.setMaxLines(8);
 
         LinearLayout bar = new LinearLayout(this);
         leftCol.addView(bar, new LinearLayout.LayoutParams(-1, -2));

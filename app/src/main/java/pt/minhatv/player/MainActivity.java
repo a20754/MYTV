@@ -45,19 +45,31 @@ public class MainActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 32);
         col.setPadding(pad, pad / 2, pad, pad / 2);
-        Ui.text(this, col, getString(R.string.app_name), 30, Ui.ACCENT);
-        Ui.text(this, col, "MAC do aparelho: " + store.mac(), 16, Color.LTGRAY);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        col.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        TextView title = Ui.text(this, header, getString(R.string.app_name), 30, Ui.ACCENT);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.TextClock clock = new android.widget.TextClock(this);
+        clock.setFormat24Hour("HH:mm  |  EEE, d MMM");
+        clock.setFormat12Hour("HH:mm  |  EEE, d MMM");
+        clock.setTextColor(Color.WHITE);
+        clock.setTextSize(20);
+        header.addView(clock);
         status = Ui.text(this, col, "", 16, Color.WHITE);
         vpnStatus = Ui.text(this, col, "", 16, Color.WHITE);
 
-        tv = Ui.button(this, col, "TV em direto e guia", () -> open(false));
-        films = Ui.button(this, col, "Filmes", () -> open(true));
-        Ui.button(this, col, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
-        portalButton = Ui.button(this, col, "Portal", this::choosePortal);
-        Ui.button(this, col, "Conta (utilizador e palavra-passe)", this::account);
-        vpnButton = Ui.button(this, col, "Ligar VPN", this::toggleVpn);
-        vpnChoose = Ui.button(this, col, "Servidor VPN", this::chooseVpn);
-        Ui.button(this, col, "Atualizar do painel", () -> sync(true));
+        LinearLayout r1 = row(col), r2 = row(col), r3 = row(col);
+        tv = tile(r1, "TV em direto e guia", () -> open(false));
+        films = tile(r1, "Filmes", () -> open(true));
+        tile(r1, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
+        portalButton = tile(r2, "Portal", this::choosePortal);
+        tile(r2, "Conta", this::account);
+        tile(r2, "Atualizar do painel", () -> sync(true));
+        vpnButton = tile(r3, "Ligar VPN", this::toggleVpn);
+        vpnChoose = tile(r3, "Servidor VPN", this::chooseVpn);
+        tile(r3, "Código VPN", this::vpnCode);
+        Ui.text(this, col, "MAC do aparelho: " + store.mac(), 13, Color.LTGRAY);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
@@ -69,6 +81,21 @@ public class MainActivity extends Activity {
         webHome(root);
         refresh();
         Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
+    }
+
+    private LinearLayout row(LinearLayout parent) {
+        LinearLayout r = new LinearLayout(this);
+        parent.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return r;
+    }
+
+    /** Cartão do menu: os cartões da mesma linha dividem a largura. */
+    private Button tile(LinearLayout row, String text, Runnable action) {
+        Button b = Ui.button(this, row, text, action);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 92), 1);
+        lp.setMargins(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), 0);
+        b.setLayoutParams(lp);
+        return b;
     }
 
     /** Ecrã inicial vindo do painel. Se falhar, ficam os botões nativos por baixo. */
@@ -115,11 +142,9 @@ public class MainActivity extends Activity {
                     if (list.length == 0) Ui.toast(MainActivity.this, "Sem programas agendados. Crie um lembrete num canal.");
                     else new AlertDialog.Builder(MainActivity.this).setTitle("Cronograma").setItems(list, null).show();
                 }
-                else if (what.equals("vpn")) {
-                    if (vpnButton.isEnabled()) toggleVpn();
-                    else Ui.toast(MainActivity.this, "Adicione uma VPN no painel e atualize a lista");
-                }
+                else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
                 else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
+                else if (what.equals("code")) vpnCode();
                 else if (what.equals("sync")) {
                     sync(true);
                     web.reload();
@@ -198,7 +223,8 @@ public class MainActivity extends Activity {
     private void startVpn(JSONObject v) {
         store.setActiveVpn(v.toString());
         String key = "vpn" + v.optInt("id");
-        if (!v.optString("username").isEmpty()) {
+        // Só pede dados se o ficheiro .ovpn exigir utilizador e palavra-passe.
+        if (!v.optString("username").isEmpty() || !v.optString("config").matches("(?s).*(^|\\n)[ \\t]*auth-user-pass[ \\t\\r]*(\\n.*|$)")) {
             vpn.connect(v);
         } else if (store.account(key, "user").isEmpty()) {
             login("VPN: " + v.optString("name"), key, () -> startVpn(v));
@@ -288,6 +314,19 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancelar", null).show();
     }
 
+    /** Código definido no painel; sem ele o painel não entrega a VPN. */
+    private void vpnCode() {
+        android.widget.EditText code = new android.widget.EditText(this);
+        code.setSingleLine(true);
+        code.setText(store.account("panel", "pass"));
+        new AlertDialog.Builder(this).setTitle("Código VPN do painel").setView(code)
+                .setPositiveButton("Guardar", (d, w) -> {
+                    store.saveAccount("panel", "vpn", code.getText().toString().trim());
+                    sync(true);
+                })
+                .setNegativeButton("Cancelar", null).show();
+    }
+
     private void refresh() {
         String s = store.status();
         String msg;
@@ -301,7 +340,7 @@ public class MainActivity extends Activity {
         String state = vpn.state();
         String label = state.equals("CONNECTED") ? "ligada" : vpn.isOn() ? "a ligar…"
                 : state.equals("AUTH_FAILED") ? "utilizador ou palavra-passe recusados" : "desligada";
-        if (state.startsWith("Erro")) label = state;
+        if (state.startsWith("Erro") || state.startsWith("Instale")) label = state;
         JSONObject v = store.selectedVpn();
         vpnStatus.setText("VPN: " + label + (v == null ? "" : " · " + v.optString("name")));
         vpnButton.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
@@ -314,7 +353,7 @@ public class MainActivity extends Activity {
         films.setEnabled(portal != null);
         try {
             state = new JSONObject().put("status", msg).put("vpn", vpnStatus.getText().toString())
-                    .put("portal", portalButton.getText().toString()).put("mac", store.mac()).put("vpnOn", vpn.isOn()).toString();
+                    .put("portal", portalButton.getText().toString()).put("mac", store.mac()).toString();
         } catch (org.json.JSONException ignored) {
         }
     }
