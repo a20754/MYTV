@@ -82,31 +82,10 @@ public class MainActivity extends Activity {
         web.getSettings().setJavaScriptEnabled(true);
         web.addJavascriptInterface(new Bridge(), "Tv");
         web.setWebViewClient(new android.webkit.WebViewClient() {
-            private boolean failed;
-
             @Override
             public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
                 // A ponte com a app só pode ficar disponível para o próprio painel.
                 return !"https".equals(r.getUrl().getScheme()) || !host.equals(r.getUrl().getHost());
-            }
-
-            @Override
-            public void onReceivedError(android.webkit.WebView v, android.webkit.WebResourceRequest r,
-                                        android.webkit.WebResourceError e) {
-                if (r.isForMainFrame()) failed = true;
-            }
-
-            @Override
-            public void onReceivedHttpError(android.webkit.WebView v, android.webkit.WebResourceRequest r,
-                                            android.webkit.WebResourceResponse e) {
-                if (r.isForMainFrame()) failed = true;
-            }
-
-            @Override
-            public void onPageFinished(android.webkit.WebView v, String url) {
-                if (failed) return;
-                v.setVisibility(android.view.View.VISIBLE);
-                v.requestFocus();
             }
         });
         root.addView(web);
@@ -114,6 +93,14 @@ public class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        @android.webkit.JavascriptInterface
+        public void ready() {
+            runOnUiThread(() -> {
+                web.setVisibility(android.view.View.VISIBLE);
+                web.requestFocus();
+            });
+        }
+
         @android.webkit.JavascriptInterface
         public void open(String what) {
             runOnUiThread(() -> {
