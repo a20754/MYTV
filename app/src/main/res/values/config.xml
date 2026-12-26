@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mude estas duas linhas. -->
+    <string name="app_name">DARK IPTV </string>
+    <string name="panel_url">https://radioportugalsarthe.com/my/api.php</string>
+</resources>

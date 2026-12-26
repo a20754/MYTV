@@ -1,0 +1,135 @@
+package pt.minhatv.player;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Portal Stalker / Ministra, identificado pelo MAC. */
+public final class StalkerPortal implements Portal {
+    private static final String UA = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 "
+            + "(KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3";
+
+    private final String url, mac, timezone;
+    private String endpoint;
+    private String token = "";
+    private JSONArray channels;
+
+    public StalkerPortal(String url, String mac, String timezone) {
+        this.url = url.trim();
+        this.mac = mac;
+        this.timezone = timezone;
+    }
+
+    private Map<String, String> headers() {
+        Map<String, String> h = new LinkedHashMap<>();
+        h.put("User-Agent", UA);
+        h.put("X-User-Agent", "Model: MAG254; Link: Ethernet");
+        h.put("Referer", url);
+        h.put("Cookie", "mac=" + Http.enc(mac) + "; stb_lang=pt; timezone=" + Http.enc(timezone));
+        if (!token.isEmpty()) h.put("Authorization", "Bearer " + token);
+        return h;
+    }
+
+    private Object raw(String query) throws Exception {
+        String body = Http.get(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers()).trim();
+        if (!body.startsWith("{")) throw new IOException("O portal não autorizou este MAC.");
+        return new JSONObject(body).opt("js");
+    }
+
+    /** Os portais usam caminhos diferentes: tenta os habituais até um responder ao handshake. */
+    private synchronized void connect() throws Exception {
+        if (!token.isEmpty()) return;
+        URL u = new URL(url);
+        String root = u.getProtocol() + "://" + u.getAuthority();
+        String dir = u.getPath().replaceAll("/(c/?)?(index\\.html)?$", "").replaceAll("/$", "");
+        String[] candidates = url.endsWith(".php") ? new String[]{url} : new String[]{
+                root + dir + "/portal.php",
+                root + dir + "/server/load.php",
+                root + "/portal.php",
+                root + "/stalker_portal/server/load.php"};
+        Exception last = null;
+        for (String c : candidates) {
+            endpoint = c;
+            try {
+                Object js = raw("type=stb&action=handshake&token=");
+                if (js instanceof JSONObject) {
+                    token = ((JSONObject) js).optString("token");
+                    if (!token.isEmpty()) {
+                        raw("type=stb&action=get_profile");
+                        return;
+                    }
+                }
+            } catch (Exception e) {
+                token = "";
+                last = e;
+            }
+        }
+        throw new IOException("Não foi possível ligar ao portal" + (last == null ? "" : ": " + last.getMessage()));
+    }
+
+    private Object call(String query) throws Exception {
+        connect();
+        try {
+            return raw(query);
+        } catch (Exception e) {
+            token = ""; // o token pode ter expirado: repete uma vez
+            connect();
+            return raw(query);
+        }
+    }
+
+    @Override
+    public List<Entry> categories(boolean films) throws Exception {
+        Object js = call(films ? "type=vod&action=get_categories" : "type=itv&action=get_genres");
+        if (!(js instanceof JSONArray)) throw new IOException("O portal não devolveu categorias.");
+        JSONArray a = (JSONArray) js;
+        List<Entry> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            out.add(new Entry(o.optString("id"), o.optString("title"), ""));
+        }
+        return out;
+    }
+
+    @Override
+    public synchronized Page items(boolean films, String categoryId, int page) throws Exception {
+        List<Entry> out = new ArrayList<>();
+        if (films) {
+            JSONObject js = (JSONObject) call("type=vod&action=get_ordered_list&category="
+                    + Http.enc(categoryId) + "&sortby=added&p=" + page);
+            JSONArray a = js.getJSONArray("data");
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                out.add(new Entry(o.optString("id"), o.optString("name"), o.optString("cmd")));
+            }
+            int per = js.optInt("max_page_items", 0);
+            return new Page(out, per > 0 && page * per < js.optInt("total_items", 0));
+        }
+        if (channels == null) {
+            channels = ((JSONObject) call("type=itv&action=get_all_channels")).getJSONArray("data");
+        }
+        for (int i = 0; i < channels.length(); i++) {
+            JSONObject o = channels.getJSONObject(i);
+            if ("*".equals(categoryId) || categoryId.equals(o.optString("tv_genre_id"))) {
+                out.add(new Entry(o.optString("id"), o.optString("name"), o.optString("cmd")));
+            }
+        }
+        return new Page(out, false);
+    }
+
+    @Override
+    public String streamUrl(boolean films, Entry e) throws Exception {
+        Object js = call("type=" + (films ? "vod" : "itv") + "&action=create_link&cmd=" + Http.enc(e.data));
+        String cmd = js instanceof JSONObject ? ((JSONObject) js).optString("cmd") : "";
+        // A resposta costuma vir como "ffmpeg http://..."
+        String link = cmd.trim().replaceFirst("^\\S+\\s+(?=[a-z]+://)", "");
+        if (!link.matches("(?i)^(https?|rtsp|rtmp)://.*")) throw new IOException("O portal não devolveu o endereço do vídeo.");
+        return link;
+    }
+}
