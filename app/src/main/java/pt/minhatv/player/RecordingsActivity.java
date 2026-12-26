@@ -17,6 +17,8 @@ import java.util.List;
 public class RecordingsActivity extends Activity {
     private final List<File> files = new ArrayList<>();
     private ArrayAdapter<String> adapter;
+    private final List<Portal.Entry> server = new ArrayList<>();
+    private Portal portal;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -24,15 +26,26 @@ public class RecordingsActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
-        int pad = Ui.dp(this, 16);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(Ui.dp(this, 32), Ui.dp(this, 20), Ui.dp(this, 32), Ui.dp(this, 16));
         Ui.text(this, root, "Gravações", 22, Color.WHITE);
         ListView list = new ListView(this);
         root.addView(list, new LinearLayout.LayoutParams(-1, -1));
         setContentView(root);
         adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> options(files.get(i)));
+        list.setOnItemClickListener((p, v, i, id) -> {
+            if (i < server.size()) VodActivity.catchup(this, portal, server.get(i));
+            else options(files.get(i - server.size()));
+        });
+        Ui.toast(this, "A carregar os canais gravados pelo fornecedor…");
+        Ui.background(this, () -> {
+            portal = new Store(this).openPortal();
+            return portal instanceof XtreamPortal ? ((XtreamPortal) portal).archived() : new ArrayList<Portal.Entry>();
+        }, found -> {
+            server.addAll(found);
+            load();
+            if (found.isEmpty()) Ui.toast(this, "O fornecedor não indica canais com gravação");
+        }, e -> Ui.toast(this, e.getMessage()));
     }
 
     @Override
@@ -44,6 +57,7 @@ public class RecordingsActivity extends Activity {
     private void load() {
         files.clear();
         adapter.clear();
+        for (Portal.Entry e : server) adapter.add("↺  " + e.name + "   (" + e.archive + " dias)");
         File[] found = RecordService.folder(this).listFiles((d, n) -> n.endsWith(".ts"));
         if (found == null) return;
         Arrays.sort(found, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));

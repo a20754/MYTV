@@ -22,10 +22,8 @@ public class MainActivity extends Activity {
     private Store store;
     private Vpn vpn;
     private TextView status, vpnStatus;
-    private Button tv, films, portalButton, vpnButton, vpnChoose;
+    private Button tv, films, portalButton, vpnButton, vpnChoose, accountButton;
     private boolean autoDone, syncing;
-    private android.webkit.WebView web;
-    private volatile String state = "{}";
 
     private final Runnable periodic = new Runnable() {
         @Override
@@ -64,20 +62,20 @@ public class MainActivity extends Activity {
         films = tile(r1, R.drawable.ic_film, "Filmes", () -> open(true));
         tile(r1, R.drawable.ic_rec, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
         portalButton = tile(r2, R.drawable.ic_portal, "Portal", this::choosePortal);
-        tile(r2, R.drawable.ic_user, "Conta", this::account);
+        accountButton = tile(r2, R.drawable.ic_user, "Conta", this::account);
         tile(r2, R.drawable.ic_sync, "Atualizar do painel", () -> sync(true));
         vpnButton = tile(r3, R.drawable.ic_vpn, "Ligar VPN", this::toggleVpn);
         vpnChoose = tile(r3, R.drawable.ic_server, "Servidor VPN", this::chooseVpn);
         Ui.text(this, col, "MAC do aparelho: " + store.mac(), 13, Color.LTGRAY);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Ui.BG);
+        scroll.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B2B52, 0xFF070B14}));
         scroll.addView(col);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.addView(scroll);
         setContentView(root);
         tv.requestFocus();
-        webHome(root);
         refresh();
         Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
     }
@@ -117,65 +115,6 @@ public class MainActivity extends Activity {
         b.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 12));
         b.setBackground(card());
         return b;
-    }
-
-    /** Ecrã inicial vindo do painel. Se falhar, ficam os botões nativos por baixo. */
-    private void webHome(android.widget.FrameLayout root) {
-        String panel = store.panelUrl();
-        if (!panel.startsWith("https://")) return;
-        String home = panel.substring(0, panel.lastIndexOf('/') + 1) + "app/index.html";
-        String host = android.net.Uri.parse(home).getHost();
-        web = new android.webkit.WebView(this);
-        web.setVisibility(android.view.View.INVISIBLE);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.addJavascriptInterface(new Bridge(), "Tv");
-        web.setWebViewClient(new android.webkit.WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
-                // A ponte com a app só pode ficar disponível para o próprio painel.
-                return !"https".equals(r.getUrl().getScheme()) || !host.equals(r.getUrl().getHost());
-            }
-        });
-        root.addView(web);
-        web.loadUrl(home);
-    }
-
-    private final class Bridge {
-        @android.webkit.JavascriptInterface
-        public void ready() {
-            runOnUiThread(() -> {
-                web.setVisibility(android.view.View.VISIBLE);
-                web.requestFocus();
-            });
-        }
-
-        @android.webkit.JavascriptInterface
-        public void open(String what) {
-            runOnUiThread(() -> {
-                if (what.equals("live") && tv.isEnabled()) tv.performClick();
-                else if (what.equals("films") && films.isEnabled()) films.performClick();
-                else if (what.equals("records")) startActivity(new Intent(MainActivity.this, RecordingsActivity.class));
-                else if (what.equals("portal")) choosePortal();
-                else if (what.equals("account")) account();
-                else if (what.equals("series")) series();
-                else if (what.equals("schedule")) {
-                    String[] list = Reminders.list(MainActivity.this);
-                    if (list.length == 0) Ui.toast(MainActivity.this, "Sem programas agendados. Crie um lembrete num canal.");
-                    else new AlertDialog.Builder(MainActivity.this).setTitle("Cronograma").setItems(list, null).show();
-                }
-                else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
-                else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
-                else if (what.equals("sync")) {
-                    sync(true);
-                    web.reload();
-                }
-            });
-        }
-
-        @android.webkit.JavascriptInterface
-        public String info() {
-            return state;
-        }
     }
 
     @Override
@@ -351,17 +290,24 @@ public class MainActivity extends Activity {
         vpnStatus.setText("VPN: " + label + (v == null ? "" : " · " + v.optString("name")));
         vpnButton.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
         
-        vpnChoose.setEnabled(store.vpns().length() > 1);
+        // Só aparecem as opções que fazem alguma coisa.
+        show(vpnButton, v != null || vpn.isOn());
+        show(vpnChoose, store.vpns().length() > 1);
+        vpnStatus.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
 
         JSONObject portal = store.portals().optJSONObject(store.selectedPortal());
         portalButton.setText(portal == null ? "Sem portal" : "Portal: " + portal.optString("name"));
         tv.setEnabled(portal != null);
         films.setEnabled(portal != null);
-        try {
-            state = new JSONObject().put("status", msg).put("vpn", vpnStatus.getText().toString())
-                    .put("portal", portalButton.getText().toString()).put("mac", store.mac()).toString();
-        } catch (org.json.JSONException ignored) {
-        }
+        show(tv, portal != null);
+        show(films, portal != null);
+        show(portalButton, store.portals().length() > 1);
+        show(accountButton, v != null && !v.optString("username").isEmpty()
+                || portal != null && "xtream".equals(portal.optString("type")));
+    }
+
+    private static void show(Button b, boolean visible) {
+        b.setVisibility(visible ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private void browse(boolean isFilms) {

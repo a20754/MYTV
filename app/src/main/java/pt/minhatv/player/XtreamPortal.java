@@ -79,6 +79,21 @@ public final class XtreamPortal implements Portal {
         return new Page(out, false);
     }
 
+    /** Todos os canais que o fornecedor grava no servidor. */
+    List<Entry> archived() throws Exception {
+        JSONArray a = api("&action=get_live_streams");
+        List<Entry> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            if (o.optInt("tv_archive") != 1) continue;
+            Entry e = new Entry(o.optString("stream_id"), o.optString("name"), "ts");
+            e.logo = o.optString("stream_icon");
+            e.archive = o.optInt("tv_archive_duration", 1);
+            out.add(e);
+        }
+        return out;
+    }
+
     List<Entry> seriesCategories() throws Exception {
         JSONArray a = api("&action=get_series_categories");
         List<Entry> out = new ArrayList<>();
