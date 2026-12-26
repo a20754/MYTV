@@ -17,6 +17,8 @@ public class BrowseActivity extends Activity {
     /** Partilhado com o leitor para mudar de canal. */
     static Portal portal;
     static final List<Portal.Entry> entries = new ArrayList<>();
+    /** Último canal visto no leitor. */
+    static int current;
 
     private boolean films;
     private TextView title;

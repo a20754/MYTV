@@ -24,6 +24,8 @@ public class MainActivity extends Activity {
     private TextView status, vpnStatus;
     private Button tv, films, portalButton, vpnButton, vpnChoose;
     private boolean autoDone, syncing;
+    private android.webkit.WebView web;
+    private volatile String state = "{}";
 
     private final Runnable periodic = new Runnable() {
         @Override
@@ -59,10 +61,78 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Ui.BG);
         scroll.addView(col);
-        setContentView(scroll);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.addView(scroll);
+        setContentView(root);
         tv.requestFocus();
+        webHome(root);
         refresh();
         Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
+    }
+
+    /** Ecrã inicial vindo do painel. Se falhar, ficam os botões nativos por baixo. */
+    private void webHome(android.widget.FrameLayout root) {
+        String panel = store.panelUrl();
+        if (!panel.startsWith("https://")) return;
+        String home = panel.substring(0, panel.lastIndexOf('/') + 1) + "app/index.html";
+        String host = android.net.Uri.parse(home).getHost();
+        web = new android.webkit.WebView(this);
+        web.setVisibility(android.view.View.INVISIBLE);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.addJavascriptInterface(new Bridge(), "Tv");
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            private boolean failed;
+
+            @Override
+            public boolean shouldOverrideUrlLoading(android.webkit.WebView v, android.webkit.WebResourceRequest r) {
+                // A ponte com a app só pode ficar disponível para o próprio painel.
+                return !"https".equals(r.getUrl().getScheme()) || !host.equals(r.getUrl().getHost());
+            }
+
+            @Override
+            public void onReceivedError(android.webkit.WebView v, android.webkit.WebResourceRequest r,
+                                        android.webkit.WebResourceError e) {
+                if (r.isForMainFrame()) failed = true;
+            }
+
+            @Override
+            public void onReceivedHttpError(android.webkit.WebView v, android.webkit.WebResourceRequest r,
+                                            android.webkit.WebResourceResponse e) {
+                if (r.isForMainFrame()) failed = true;
+            }
+
+            @Override
+            public void onPageFinished(android.webkit.WebView v, String url) {
+                if (failed) return;
+                v.setVisibility(android.view.View.VISIBLE);
+                v.requestFocus();
+            }
+        });
+        root.addView(web);
+        web.loadUrl(home);
+    }
+
+    private final class Bridge {
+        @android.webkit.JavascriptInterface
+        public void open(String what) {
+            runOnUiThread(() -> {
+                if (what.equals("live") && tv.isEnabled()) tv.performClick();
+                else if (what.equals("films") && films.isEnabled()) films.performClick();
+                else if (what.equals("records")) startActivity(new Intent(MainActivity.this, RecordingsActivity.class));
+                else if (what.equals("portal")) choosePortal();
+                else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
+                else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
+                else if (what.equals("sync")) {
+                    sync(true);
+                    web.reload();
+                }
+            });
+        }
+
+        @android.webkit.JavascriptInterface
+        public String info() {
+            return state;
+        }
     }
 
     @Override
@@ -156,6 +226,11 @@ public class MainActivity extends Activity {
         portalButton.setText(portal == null ? "Sem portal" : "Portal: " + portal.optString("name"));
         tv.setEnabled(portal != null);
         films.setEnabled(portal != null);
+        try {
+            state = new JSONObject().put("status", msg).put("vpn", vpnStatus.getText().toString())
+                    .put("portal", portalButton.getText().toString()).put("mac", store.mac()).toString();
+        } catch (org.json.JSONException ignored) {
+        }
     }
 
     private void browse(boolean isFilms) {

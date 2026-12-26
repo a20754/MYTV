@@ -66,6 +66,9 @@ public class LiveActivity extends Activity {
     private TextView groupButton, infoTitle, infoTime, infoText;
     private ListView list;
     private LinearLayout panel;
+    private View side;
+    private ChannelNumber number;
+    private boolean returning;
     private Rows rows;
     private Portal.Entry selected;
     private String playingId = "";
@@ -104,7 +107,16 @@ public class LiveActivity extends Activity {
         preview = new PlayerView(this);
         preview.setUseController(false);
         preview.setFocusable(false);
-        top.addView(preview, new LinearLayout.LayoutParams(0, -1, 2));
+        FrameLayout video = new FrameLayout(this);
+        video.addView(preview, new FrameLayout.LayoutParams(-1, -1));
+        // Camada por cima do vídeo: tocar na pré-visualização abre o ecrã inteiro.
+        View touch = new View(this);
+        touch.setOnClickListener(v -> {
+            if (selected != null) fullScreen(selected);
+        });
+        touch.setFocusable(false);
+        video.addView(touch, new FrameLayout.LayoutParams(-1, -1));
+        top.addView(video, new LinearLayout.LayoutParams(0, -1, 2));
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
         info.setPadding(pad, 0, 0, 0);
@@ -113,7 +125,12 @@ public class LiveActivity extends Activity {
         infoTime = Ui.text(this, info, "", 14, Ui.ACCENT);
         infoText = Ui.text(this, info, "", 13, Color.LTGRAY);
 
-        groupButton = Ui.button(this, col, "Grupo", this::chooseGroup);
+        LinearLayout bar = new LinearLayout(this);
+        col.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        groupButton = Ui.button(this, bar, "Grupo", this::chooseGroup);
+        groupButton.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 3));
+        View go = Ui.button(this, bar, "Nº do canal", () -> number.ask());
+        go.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1));
         list = new ListView(this);
         col.addView(list, new LinearLayout.LayoutParams(-1, 0, 3));
         rows = new Rows();
@@ -123,13 +140,16 @@ public class LiveActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackgroundColor(Color.rgb(24, 33, 56));
         panel.setPadding(pad, pad, pad, pad);
-        panel.setVisibility(View.GONE);
         panel.setClickable(true);
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.addView(panel);
-        FrameLayout.LayoutParams side = new FrameLayout.LayoutParams(Ui.dp(this, 300), -1);
-        side.gravity = android.view.Gravity.END;
-        root.addView(scroll, side);
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(Ui.dp(this, 300), -1);
+        right.gravity = android.view.Gravity.END;
+        // Esconde-se o contentor inteiro: vazio e visível, apanhava os toques à direita.
+        side = scroll;
+        side.setVisibility(View.GONE);
+        root.addView(scroll, right);
+        number = new ChannelNumber(this, root, this::goTo);
         setContentView(root);
 
         list.setOnItemClickListener((p, v, i, id) -> {
@@ -210,12 +230,21 @@ public class LiveActivity extends Activity {
         });
         preview.setPlayer(player);
         ui.post(clock);
+        // De volta do ecrã inteiro: fica no canal que se estava a ver.
+        if (returning) {
+            returning = false;
+            int i = BrowseActivity.current;
+            if (i >= 0 && i < channels.size()) show(i);
+        } else if (selected != null) {
+            startPreview(selected);
+        }
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         started = false;
+        number.cancel();
         ui.removeCallbacksAndMessages(null);
         fetching.clear();
         streamRequest++;
@@ -365,7 +394,31 @@ public class LiveActivity extends Activity {
         ui.removeCallbacks(previewSelected);
         BrowseActivity.entries.clear();
         BrowseActivity.entries.addAll(channels);
+        BrowseActivity.current = index;
+        returning = true;
+        // Liberta a ligação antes de o leitor pedir outra (há contas com uma só).
+        streamRequest++;
+        playingId = "";
+        if (player != null) player.stop();
         startActivity(new Intent(this, PlayerActivity.class).putExtra("index", index));
+    }
+
+    /** Número tal como aparece na lista do grupo aberto. */
+    private void goTo(int n) {
+        if (n < 1 || n > channels.size()) {
+            Ui.toast(this, "Não há canal " + n + " neste grupo");
+            return;
+        }
+        show(n - 1);
+    }
+
+    private void show(int i) {
+        Portal.Entry e = channels.get(i);
+        ui.removeCallbacks(previewSelected);
+        list.requestFocus();
+        list.setSelection(i);
+        select(e);
+        startPreview(e);
     }
 
     private void openPanel() {
@@ -396,12 +449,12 @@ public class LiveActivity extends Activity {
             }
         });
         Ui.button(this, panel, "Fechar", this::closePanel);
-        panel.setVisibility(View.VISIBLE);
+        side.setVisibility(View.VISIBLE);
         first.requestFocus();
     }
 
     private void closePanel() {
-        panel.setVisibility(View.GONE);
+        side.setVisibility(View.GONE);
         list.requestFocus();
     }
 
@@ -465,11 +518,12 @@ public class LiveActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         int k = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        if (side.getVisibility() != View.VISIBLE && number.key(event)) return true;
         if (k == KeyEvent.KEYCODE_MENU) {
             if (down) openPanel();
             return true;
         }
-        if (k == KeyEvent.KEYCODE_BACK && panel.getVisibility() == View.VISIBLE) {
+        if (k == KeyEvent.KEYCODE_BACK && side.getVisibility() == View.VISIBLE) {
             if (!down) closePanel();
             return true;
         }
