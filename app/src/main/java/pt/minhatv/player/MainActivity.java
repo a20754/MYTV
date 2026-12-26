@@ -68,7 +68,6 @@ public class MainActivity extends Activity {
         tile(r2, R.drawable.ic_sync, "Atualizar do painel", () -> sync(true));
         vpnButton = tile(r3, R.drawable.ic_vpn, "Ligar VPN", this::toggleVpn);
         vpnChoose = tile(r3, R.drawable.ic_server, "Servidor VPN", this::chooseVpn);
-        tile(r3, R.drawable.ic_key, "Código VPN", this::vpnCode);
         Ui.text(this, col, "MAC do aparelho: " + store.mac(), 13, Color.LTGRAY);
 
         ScrollView scroll = new ScrollView(this);
@@ -166,7 +165,6 @@ public class MainActivity extends Activity {
                 }
                 else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
                 else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
-                else if (what.equals("code")) vpnCode();
                 else if (what.equals("sync")) {
                     sync(true);
                     web.reload();
@@ -234,11 +232,9 @@ public class MainActivity extends Activity {
             return;
         }
         if (v == null) return;
-        if (!activeVpn.isEmpty() && vpn.isOn() && !activeVpn.equals(v.toString())) {
-            startVpn(v);
-        } else if (!autoDone && store.config().optBoolean("vpn_auto") && !vpn.isOn()) {
-            startVpn(v);
-        }
+        // Liga sozinha ao abrir e volta a ligar se o ficheiro mudar no painel.
+        if (!activeVpn.isEmpty() && !activeVpn.equals(v.toString())) startVpn(v);
+        else if (!autoDone && !vpn.isOn()) startVpn(v);
         autoDone = true;
     }
 
@@ -332,19 +328,6 @@ public class MainActivity extends Activity {
                     }
                     store.saveAccount(key, u, s);
                     then.run();
-                })
-                .setNegativeButton("Cancelar", null).show();
-    }
-
-    /** Código definido no painel; sem ele o painel não entrega a VPN. */
-    private void vpnCode() {
-        android.widget.EditText code = new android.widget.EditText(this);
-        code.setSingleLine(true);
-        code.setText(store.account("panel", "pass"));
-        new AlertDialog.Builder(this).setTitle("Código VPN do painel").setView(code)
-                .setPositiveButton("Guardar", (d, w) -> {
-                    store.saveAccount("panel", "vpn", code.getText().toString().trim());
-                    sync(true);
                 })
                 .setNegativeButton("Cancelar", null).show();
     }

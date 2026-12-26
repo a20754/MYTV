@@ -40,7 +40,8 @@ final class ChannelNumber {
         label.setPadding(p, p / 2, p, p / 2);
         label.setVisibility(View.GONE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-        lp.setMargins(p, p, p, p);
+        // Margem maior: há TVs que cortam as bordas do ecrã.
+        lp.setMargins(p, Ui.dp(activity, 40), Ui.dp(activity, 64), p);
         root.addView(label, lp);
     }
 

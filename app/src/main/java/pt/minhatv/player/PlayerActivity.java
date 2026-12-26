@@ -96,19 +96,65 @@ public class PlayerActivity extends Activity {
         d.getListView().setSelection(index);
     }
 
+    private android.widget.LinearLayout banner;
+    private final Runnable hideBanner = () -> banner.setVisibility(View.GONE);
+
+    private android.widget.TextView label(android.widget.LinearLayout parent, int size, int color) {
+        android.widget.TextView t = Ui.text(this, parent, "", size, color);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** Barra em baixo: logótipo, canal, hora e guia. Desaparece sozinha. */
     private void showProgram() {
         final Portal.Entry e = BrowseActivity.entries.get(index);
+        final int channel = index;
+        FrameLayout root = (FrameLayout) view.getParent();
+        if (banner != null) {
+            banner.removeCallbacks(hideBanner);
+            root.removeView(banner);
+        }
+        banner = new android.widget.LinearLayout(this);
+        banner.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        banner.setBackgroundColor(0xE60C1220);
+        banner.setPadding(Ui.dp(this, 32), Ui.dp(this, 12), Ui.dp(this, 32), Ui.dp(this, 20));
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        banner.addView(logo, new android.widget.LinearLayout.LayoutParams(Ui.dp(this, 120), Ui.dp(this, 72)));
+        Img.load(logo, e.logo);
+        android.widget.LinearLayout text = new android.widget.LinearLayout(this);
+        text.setOrientation(android.widget.LinearLayout.VERTICAL);
+        text.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 20), 0);
+        banner.addView(text, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+        label(text, 24, android.graphics.Color.WHITE).setText((index + 1) + "  " + e.name);
+        android.widget.TextView now = label(text, 19, Ui.ACCENT);
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        text.addView(bar, new android.widget.LinearLayout.LayoutParams(-1, Ui.dp(this, 8)));
+        android.widget.TextView next = label(text, 17, android.graphics.Color.LTGRAY);
+        android.widget.TextClock clock = new android.widget.TextClock(this);
+        clock.setFormat24Hour("HH:mm");
+        clock.setFormat12Hour("HH:mm");
+        clock.setTextSize(30);
+        clock.setTextColor(android.graphics.Color.WHITE);
+        banner.addView(clock);
+        root.addView(banner, new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM));
+        banner.postDelayed(hideBanner, 6000);
         Ui.background(this, () -> BrowseActivity.portal.epg(e), list -> {
-            StringBuilder s = new StringBuilder((index + 1) + "  " + e.name);
+            if (channel != index) return;
             java.text.DateFormat hour = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT);
-            long now = System.currentTimeMillis() / 1000;
+            long time = System.currentTimeMillis() / 1000;
             int shown = 0;
             for (Program p : list) {
-                if (p.stop <= now || shown++ == 2) continue;
-                s.append('\n').append(hour.format(new java.util.Date(p.start * 1000))).append("  ").append(p.title);
+                if (p.stop <= time) continue;
+                String line = hour.format(new java.util.Date(p.start * 1000)) + "  " + p.title;
+                if (shown == 0) {
+                    now.setText(line);
+                    bar.setProgress((int) Math.max(0, (time - p.start) * 100 / Math.max(1, p.stop - p.start)));
+                } else next.setText("A seguir: " + line);
+                if (++shown == 2) break;
             }
-            Ui.toast(this, s.toString());
-        }, ex -> Ui.toast(this, e.name));
+            if (shown == 0) now.setText("Sem guia para este canal");
+        }, ex -> now.setText("Guia indisponível"));
     }
 
     @Override
@@ -155,7 +201,8 @@ public class PlayerActivity extends Activity {
         final Portal.Entry e = BrowseActivity.entries.get(index);
         final int mine = ++request;
         if (!films) BrowseActivity.current = index;
-        Ui.toast(this, films ? e.name : (index + 1) + "  " + e.name);
+        if (films) Ui.toast(this, e.name);
+        else showProgram();
         Ui.background(this, () -> BrowseActivity.portal.streamUrl(films, e), url -> {
             if (mine != request || player == null) return;
             player.setMediaItem(MediaItem.fromUri(url));

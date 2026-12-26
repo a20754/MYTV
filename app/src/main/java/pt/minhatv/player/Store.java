@@ -14,7 +14,7 @@ import java.util.TimeZone;
 
 /** Identidade do aparelho e última configuração recebida do painel. */
 public final class Store {
-    public static final String VERSION = "2.0";
+    public static final String VERSION = "2.2";
     private final Context ctx;
     private final SharedPreferences p;
 
@@ -107,7 +107,7 @@ public final class Store {
         JSONObject req = new JSONObject()
                 .put("mac", mac()).put("key", key())
                 .put("model", Build.MANUFACTURER + " " + Build.MODEL)
-                .put("version", VERSION).put("vpn_code", account("panel", "pass"));
+                .put("version", VERSION).put("vpn_code", ctx.getString(R.string.vpn_code));
         JSONObject res = new JSONObject(Http.postJson(url, req.toString()));
         String status = res.getString("status");
         // Se o aparelho deixar de estar ativo, a configuração antiga é apagada.

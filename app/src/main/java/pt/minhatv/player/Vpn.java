@@ -96,7 +96,8 @@ public final class Vpn {
                 backend.setState(TUNNEL, Tunnel.State.UP, config);
                 publish("CONNECTED");
             } catch (Exception e) {
-                publish("Erro VPN: " + e);
+                publish(e instanceof com.wireguard.config.BadConfigException
+                        ? "Erro VPN: ficheiro .conf com chave ou dados inválidos no painel" : "Erro VPN: " + e);
             }
         });
     }
