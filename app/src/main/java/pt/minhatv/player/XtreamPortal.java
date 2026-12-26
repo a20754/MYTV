@@ -70,10 +70,93 @@ public final class XtreamPortal implements Portal {
         List<Entry> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
-            out.add(new Entry(o.optString("stream_id"), o.optString("name"),
-                    films ? o.optString("container_extension", "mp4") : "ts"));
+            Entry e = new Entry(o.optString("stream_id"), o.optString("name"),
+                    films ? o.optString("container_extension", "mp4") : "ts");
+            e.logo = o.optString("stream_icon");
+            e.archive = o.optInt("tv_archive") == 1 ? o.optInt("tv_archive_duration", 1) : 0;
+            out.add(e);
         }
         return new Page(out, false);
+    }
+
+    List<Entry> seriesCategories() throws Exception {
+        JSONArray a = api("&action=get_series_categories");
+        List<Entry> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            out.add(new Entry(a.getJSONObject(i).optString("category_id"), a.getJSONObject(i).optString("category_name"), ""));
+        }
+        return out;
+    }
+
+    List<Entry> series(String category) throws Exception {
+        JSONArray a = api("&action=get_series&category_id=" + Http.enc(category));
+        List<Entry> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            Entry e = new Entry(o.optString("series_id"), o.optString("name"), "");
+            e.logo = o.optString("cover");
+            e.info = describe(o);
+            out.add(e);
+        }
+        return out;
+    }
+
+    /** Informação TMDB tal como o fornecedor a envia. */
+    private static String describe(JSONObject o) {
+        StringBuilder s = new StringBuilder();
+        String[][] fields = {{"Ano", "releasedate"}, {"Ano", "releaseDate"}, {"Género", "genre"},
+                {"Pontuação", "rating"}, {"Duração", "duration"}, {"Elenco", "cast"}, {"", "plot"}};
+        for (String[] f : fields) {
+            String v = o.isNull(f[1]) ? "" : o.optString(f[1]);
+            if (!v.isEmpty()) s.append(f[0].isEmpty() ? "\n" : f[0] + ": ").append(v).append('\n');
+        }
+        return s.toString();
+    }
+
+    String filmInfo(String id) throws Exception {
+        JSONObject o = new JSONObject(request("&action=get_vod_info&vod_id=" + Http.enc(id))).optJSONObject("info");
+        return o == null ? "" : describe(o);
+    }
+
+    List<Entry> episodes(String id) throws Exception {
+        JSONObject seasons = new JSONObject(request("&action=get_series_info&series_id=" + Http.enc(id)))
+                .getJSONObject("episodes");
+        List<Entry> out = new ArrayList<>();
+        for (java.util.Iterator<String> it = seasons.keys(); it.hasNext(); ) {
+            String season = it.next();
+            JSONArray a = seasons.getJSONArray(season);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                out.add(new Entry(o.optString("id"), "T" + season + "  " + o.optString("title"),
+                        o.optString("container_extension", "mp4")));
+            }
+        }
+        return out;
+    }
+
+    String episodeUrl(Entry e) {
+        return base + "/series/" + Http.enc(user) + "/" + Http.enc(pass) + "/" + e.id + "." + e.data;
+    }
+
+    /** Programas já emitidos e gravados no servidor. Em cada entrada, data é o endereço. */
+    List<Entry> catchup(Entry channel) throws Exception {
+        JSONArray a = new JSONObject(request("&action=get_simple_data_table&stream_id=" + Http.enc(channel.id)))
+                .getJSONArray("epg_listings");
+        List<Entry> out = new ArrayList<>();
+        long now = System.currentTimeMillis() / 1000;
+        for (int i = a.length() - 1; i >= 0; i--) {
+            JSONObject o = a.getJSONObject(i);
+            long from = o.optLong("start_timestamp"), to = o.optLong("stop_timestamp");
+            String start = o.optString("start");
+            if (o.optInt("has_archive") != 1 || to > now || start.length() < 16) continue;
+            // O servidor espera a hora dele, no formato AAAA-MM-DD:HH-MM.
+            String when = start.substring(0, 10) + ":" + start.substring(11, 16).replace(':', '-');
+            out.add(new Entry(channel.id, start.substring(8, 10) + "/" + start.substring(5, 7) + " "
+                    + start.substring(11, 16) + "  " + decode(o.optString("title")),
+                    base + "/timeshift/" + Http.enc(user) + "/" + Http.enc(pass) + "/" + Math.max(1, (to - from) / 60)
+                            + "/" + when + "/" + channel.id + ".ts"));
+        }
+        return out;
     }
 
     @Override

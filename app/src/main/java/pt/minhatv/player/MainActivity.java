@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
                 else if (what.equals("records")) startActivity(new Intent(MainActivity.this, RecordingsActivity.class));
                 else if (what.equals("portal")) choosePortal();
                 else if (what.equals("account")) account();
+                else if (what.equals("series")) series();
                 else if (what.equals("vpn") && vpnButton.isEnabled()) toggleVpn();
                 else if (what.equals("server") && vpnChoose.isEnabled()) chooseVpn();
                 else if (what.equals("sync")) {
@@ -214,10 +215,23 @@ public class MainActivity extends Activity {
         String url = o.optString("url");
         if ("xtream".equals(o.optString("type")) && store.account(url, "user").isEmpty()) {
             login(o.optString("name"), url, () -> open(isFilms));
+        } else if (isFilms && "xtream".equals(o.optString("type"))) {
+            startActivity(new Intent(this, VodActivity.class));
         } else if (isFilms) {
             browse(true);
         } else {
             startActivity(new Intent(this, LiveActivity.class));
+        }
+    }
+
+    private void series() {
+        JSONObject o = currentPortal();
+        if (o == null || !"xtream".equals(o.optString("type"))) {
+            Ui.toast(this, "Séries só em portais Xtream");
+        } else if (store.account(o.optString("url"), "user").isEmpty()) {
+            login(o.optString("name"), o.optString("url"), this::series);
+        } else {
+            startActivity(new Intent(this, VodActivity.class).putExtra("series", true));
         }
     }
 

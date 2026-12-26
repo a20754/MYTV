@@ -14,7 +14,7 @@ import java.util.TimeZone;
 
 /** Identidade do aparelho e última configuração recebida do painel. */
 public final class Store {
-    public static final String VERSION = "1.5";
+    public static final String VERSION = "1.6";
     private final Context ctx;
     private final SharedPreferences p;
 
@@ -79,7 +79,7 @@ public final class Store {
             if (a.getJSONObject(i).optString("id").equals(e.id)) removed = true;
             else out.put(a.getJSONObject(i));
         }
-        if (!removed) out.put(new JSONObject().put("id", e.id).put("name", e.name).put("data", e.data));
+        if (!removed) out.put(new JSONObject().put("id", e.id).put("name", e.name).put("data", e.data).put("logo", e.logo).put("archive", e.archive));
         p.edit().putString("fav:" + portalName(), out.toString()).apply();
         return !removed;
     }

@@ -1,0 +1,154 @@
+package pt.minhatv.player;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.ActivityInfo;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.GridView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.List;
+
+/** Filmes e séries (Xtream): categorias, capas e informação. */
+public class VodActivity extends Activity {
+    private XtreamPortal portal;
+    private boolean series;
+    private ArrayAdapter<Portal.Entry> categories, items;
+    private ImageView cover;
+    private TextView title, info;
+    private Portal.Entry selected;
+    private int request;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        series = getIntent().getBooleanExtra("series", false);
+        LinearLayout root = new LinearLayout(this);
+        root.setBackgroundColor(Ui.BG);
+        ListView left = new ListView(this);
+        root.addView(left, new LinearLayout.LayoutParams(0, -1, 2));
+        GridView grid = new GridView(this);
+        grid.setNumColumns(4);
+        root.addView(grid, new LinearLayout.LayoutParams(0, -1, 5));
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        cover = new ImageView(this);
+        side.addView(cover, new LinearLayout.LayoutParams(-1, Ui.dp(this, 180)));
+        title = Ui.text(this, side, "A carregar…", 18, Ui.ACCENT);
+        info = Ui.text(this, side, "", 13, Color.LTGRAY);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(side);
+        root.addView(scroll, new LinearLayout.LayoutParams(0, -1, 3));
+        setContentView(root);
+
+        categories = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        items = new ArrayAdapter<Portal.Entry>(this, 0) {
+            @Override
+            public View getView(int i, View old, ViewGroup parent) {
+                ImageView v = old != null ? (ImageView) old : new ImageView(VodActivity.this);
+                v.setLayoutParams(new GridView.LayoutParams(-1, Ui.dp(VodActivity.this, 150)));
+                int p = Ui.dp(VodActivity.this, 4);
+                v.setPadding(p, p, p, p);
+                v.setContentDescription(getItem(i).name);
+                Img.load(v, getItem(i).logo);
+                return v;
+            }
+        };
+        left.setAdapter(categories);
+        grid.setAdapter(items);
+        left.setOnItemClickListener((p, v, i, id) -> open(categories.getItem(i)));
+        grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
+                show(items.getItem(i));
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> p) {
+            }
+        });
+        // Toque: o primeiro mostra a informação, o segundo abre.
+        grid.setOnItemClickListener((p, v, i, id) -> {
+            Portal.Entry e = items.getItem(i);
+            if (e != selected) show(e);
+            else play(e);
+        });
+        Ui.background(this, () -> {
+            portal = (XtreamPortal) new Store(this).openPortal();
+            return series ? portal.seriesCategories() : portal.categories(true);
+        }, list -> {
+            categories.addAll(list);
+            if (!list.isEmpty()) open(list.get(0));
+            left.requestFocus();
+        }, e -> title.setText(e.getMessage()));
+    }
+
+    private void open(Portal.Entry c) {
+        final int mine = ++request;
+        items.clear();
+        selected = null;
+        title.setText("A carregar…");
+        Ui.background(this, () -> series ? portal.series(c.id) : portal.items(true, c.id, 1).entries, list -> {
+            if (mine != request) return;
+            items.addAll(list);
+            title.setText(c.name + " (" + list.size() + ")");
+        }, e -> title.setText(e.getMessage()));
+    }
+
+    private void show(Portal.Entry e) {
+        selected = e;
+        title.setText(e.name);
+        info.setText(e.info);
+        Img.load(cover, e.logo);
+        if (!series && e.info.isEmpty()) {
+            Ui.background(this, () -> portal.filmInfo(e.id), text -> {
+                e.info = text;
+                if (selected == e) info.setText(text);
+            }, x -> { });
+        }
+    }
+
+    private void play(Portal.Entry e) {
+        if (!series) {
+            watch(this, portal.streamUrl(true, e));
+            return;
+        }
+        Ui.background(this, () -> portal.episodes(e.id),
+                list -> pick(this, e.name, list, x -> watch(this, portal.episodeUrl(x))),
+                x -> Ui.toast(this, x.getMessage()));
+    }
+
+    static void watch(Activity a, String url) {
+        a.startActivity(new Intent(a, PlayerActivity.class).putExtra("file", url));
+    }
+
+    private static void pick(Activity a, String heading, List<Portal.Entry> list, Ui.Done<Portal.Entry> then) {
+        if (list.isEmpty()) {
+            Ui.toast(a, "Sem conteúdo disponível");
+            return;
+        }
+        ArrayAdapter<Portal.Entry> adapter = new ArrayAdapter<>(a, android.R.layout.simple_list_item_1, list);
+        new AlertDialog.Builder(a).setTitle(heading).setAdapter(adapter, (d, i) -> then.accept(list.get(i))).show();
+    }
+
+    static void catchup(Activity a, Portal portal, Portal.Entry channel) {
+        if (!(portal instanceof XtreamPortal) || channel.archive < 1) {
+            Ui.toast(a, "Este canal não tem gravações no servidor");
+            return;
+        }
+        Ui.background(a, () -> ((XtreamPortal) portal).catchup(channel),
+                list -> pick(a, channel.name, list, x -> watch(a, x.data)),
+                e -> Ui.toast(a, e.getMessage()));
+    }
+}

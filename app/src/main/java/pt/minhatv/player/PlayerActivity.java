@@ -146,7 +146,8 @@ public class PlayerActivity extends Activity {
 
     private void play() {
         if (file != null) {
-            player.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(new java.io.File(file)).toString()));
+            player.setMediaItem(MediaItem.fromUri(file.startsWith("http") ? file
+                    : android.net.Uri.fromFile(new java.io.File(file)).toString()));
             player.prepare();
             player.play();
             return;
@@ -167,6 +168,12 @@ public class PlayerActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         int k = event.getKeyCode();
         if (!films && number.key(event)) return true;
+        if (!films && k == KeyEvent.KEYCODE_DPAD_RIGHT && !BrowseActivity.entries.isEmpty()) {
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                VodActivity.catchup(this, BrowseActivity.portal, BrowseActivity.entries.get(index));
+            }
+            return true;
+        }
         if (!films && player != null && !BrowseActivity.entries.isEmpty()) {
             boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
             boolean info = k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU;

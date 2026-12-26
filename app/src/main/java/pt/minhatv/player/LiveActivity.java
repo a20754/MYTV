@@ -70,6 +70,7 @@ public class LiveActivity extends Activity {
     private ChannelNumber number;
     private boolean returning;
     private Rows rows;
+    private android.widget.ProgressBar progress;
     private Portal.Entry selected;
     private String playingId = "";
     private int request, streamRequest;
@@ -98,12 +99,22 @@ public class LiveActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
         LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(pad, pad, pad, pad);
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
-        LinearLayout top = new LinearLayout(this);
-        col.addView(top, new LinearLayout.LayoutParams(-1, 0, 2));
+        LinearLayout leftCol = new LinearLayout(this);
+        leftCol.setOrientation(LinearLayout.VERTICAL);
+        col.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 3));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(pad, 0, 0, 0);
+        col.addView(info, new LinearLayout.LayoutParams(0, -1, 2));
+        android.widget.TextClock time = new android.widget.TextClock(this);
+        time.setFormat24Hour("HH:mm  |  EEE, d MMM");
+        time.setFormat12Hour("HH:mm  |  EEE, d MMM");
+        time.setTextColor(Color.WHITE);
+        time.setGravity(android.view.Gravity.END);
+        info.addView(time);
         preview = new PlayerView(this);
         preview.setUseController(false);
         preview.setFocusable(false);
@@ -116,23 +127,23 @@ public class LiveActivity extends Activity {
         });
         touch.setFocusable(false);
         video.addView(touch, new FrameLayout.LayoutParams(-1, -1));
-        top.addView(video, new LinearLayout.LayoutParams(0, -1, 2));
-        LinearLayout info = new LinearLayout(this);
-        info.setOrientation(LinearLayout.VERTICAL);
-        info.setPadding(pad, 0, 0, 0);
-        top.addView(info, new LinearLayout.LayoutParams(0, -1, 3));
+        info.addView(video, new LinearLayout.LayoutParams(-1, 0, 1));
         infoTitle = Ui.text(this, info, "A carregar…", 18, Color.WHITE);
-        infoTime = Ui.text(this, info, "", 14, Ui.ACCENT);
-        infoText = Ui.text(this, info, "", 13, Color.LTGRAY);
+        infoTime = Ui.text(this, info, "", 13, Ui.ACCENT);
+        progress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        info.addView(progress, new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
+        infoText = Ui.text(this, info, "", 12, Color.LTGRAY);
+        infoText.setLines(6);
 
         LinearLayout bar = new LinearLayout(this);
-        col.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        leftCol.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         groupButton = Ui.button(this, bar, "Grupo", this::chooseGroup);
         groupButton.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 3));
         View go = Ui.button(this, bar, "Nº do canal", () -> number.ask());
         go.setLayoutParams(new LinearLayout.LayoutParams(0, Ui.dp(this, 52), 1));
         list = new ListView(this);
-        col.addView(list, new LinearLayout.LayoutParams(-1, 0, 3));
+        leftCol.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        list.setSelector(new android.graphics.drawable.ColorDrawable(Color.argb(110, 252, 163, 17)));
         rows = new Rows();
         list.setAdapter(rows);
 
@@ -268,14 +279,17 @@ public class LiveActivity extends Activity {
     }
 
     private void openGroup(Portal.Entry group) {
-        groupButton.setText("Grupo: " + group.name + "   (manter premido um canal para opções)");
+        groupButton.setText("Grupo: " + group.name + "   (▶ gravações)");
         final int mine = ++request;
         if (group.id.equals(FAVORITES)) {
             List<Portal.Entry> out = new ArrayList<>();
             JSONArray a = store.favorites();
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
-                out.add(new Portal.Entry(o.optString("id"), o.optString("name"), o.optString("data")));
+                Portal.Entry f = new Portal.Entry(o.optString("id"), o.optString("name"), o.optString("data"));
+                f.logo = o.optString("logo");
+                f.archive = o.optInt("archive");
+                out.add(f);
             }
             showChannels(out);
             return;
@@ -359,16 +373,23 @@ public class LiveActivity extends Activity {
             return;
         }
         List<Program> next = upcoming(selected);
+        infoTitle.setText(selected.name);
         if (next.isEmpty()) {
-            infoTitle.setText(selected.name);
             infoTime.setText("");
+            progress.setProgress(0);
             infoText.setText(guide.containsKey(selected.id) ? "Sem guia para este canal" : "");
             return;
         }
         Program p = next.get(0);
-        infoTitle.setText(p.title);
-        infoTime.setText(selected.name + "  ·  " + hour(p.start) + " - " + hour(p.stop));
-        infoText.setText(p.description);
+        infoTime.setText(hour(p.start) + " - " + hour(p.stop) + "  " + p.title);
+        long now = System.currentTimeMillis() / 1000;
+        progress.setProgress((int) Math.max(0, (now - p.start) * 100 / Math.max(1, p.stop - p.start)));
+        StringBuilder later = new StringBuilder();
+        for (int i = 1; i < Math.min(3, next.size()); i++) {
+            later.append('\n').append(hour(next.get(i).start)).append("  ").append(next.get(i).title);
+        }
+        String about = p.description.length() > 180 ? p.description.substring(0, 180) + "…" : p.description;
+        infoText.setText(about + later);
     }
 
     private void startPreview(Portal.Entry e) {
@@ -448,6 +469,10 @@ public class LiveActivity extends Activity {
                 Ui.toast(this, ex.getMessage());
             }
         });
+        Ui.button(this, panel, "Gravações do servidor", () -> {
+            closePanel();
+            VodActivity.catchup(this, portal, e);
+        });
         Ui.button(this, panel, "Fechar", this::closePanel);
         side.setVisibility(View.VISIBLE);
         first.requestFocus();
@@ -519,6 +544,11 @@ public class LiveActivity extends Activity {
         int k = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (side.getVisibility() != View.VISIBLE && number.key(event)) return true;
+        if (k == KeyEvent.KEYCODE_DPAD_RIGHT && side.getVisibility() != View.VISIBLE && list.hasFocus()
+                && selected != null) {
+            if (!down) VodActivity.catchup(this, portal, selected);
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_MENU) {
             if (down) openPanel();
             return true;
@@ -547,35 +577,33 @@ public class LiveActivity extends Activity {
             return i;
         }
 
-        private TextView cell(LinearLayout row, int weight, int color) {
-            TextView t = new TextView(LiveActivity.this);
-            t.setTextColor(color);
-            t.setTextSize(14);
-            t.setSingleLine(true);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            t.setPadding(0, 0, Ui.dp(LiveActivity.this, 8), 0);
-            row.addView(t, new LinearLayout.LayoutParams(0, -2, weight));
-            return t;
-        }
-
         @Override
         public View getView(int i, View old, ViewGroup parent) {
             LinearLayout row = (LinearLayout) old;
             if (row == null) {
                 row = new LinearLayout(LiveActivity.this);
-                int v = Ui.dp(LiveActivity.this, 10);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                int v = Ui.dp(LiveActivity.this, 8);
                 row.setPadding(v, v, v, v);
-                cell(row, 3, Color.WHITE);
-                cell(row, 4, Ui.ACCENT);
-                cell(row, 4, Color.LTGRAY);
+                TextView n = new TextView(LiveActivity.this);
+                n.setTextColor(Color.LTGRAY);
+                row.addView(n, new LinearLayout.LayoutParams(Ui.dp(LiveActivity.this, 40), -2));
+                row.addView(new android.widget.ImageView(LiveActivity.this),
+                        new LinearLayout.LayoutParams(Ui.dp(LiveActivity.this, 40), Ui.dp(LiveActivity.this, 24)));
+                TextView t = new TextView(LiveActivity.this);
+                t.setTextColor(Color.WHITE);
+                t.setTextSize(15);
+                t.setSingleLine(true);
+                t.setEllipsize(TextUtils.TruncateAt.END);
+                t.setPadding(v, 0, 0, 0);
+                row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             }
             Portal.Entry e = channels.get(i);
             List<Program> next = upcoming(e);
-            ((TextView) row.getChildAt(0)).setText((i + 1) + "  " + (store.isFavorite(e.id) ? "★ " : "") + e.name);
-            for (int c = 0; c < 2; c++) {
-                ((TextView) row.getChildAt(c + 1)).setText(c < next.size()
-                        ? hour(next.get(c).start) + " " + next.get(c).title : "");
-            }
+            ((TextView) row.getChildAt(0)).setText(String.valueOf(i + 1));
+            Img.load((android.widget.ImageView) row.getChildAt(1), e.logo);
+            ((TextView) row.getChildAt(2)).setText((store.isFavorite(e.id) ? "★ " : "") + (e.archive > 0 ? "↺ " : "")
+                    + e.name + (next.isEmpty() ? "" : "  - " + next.get(0).title));
             return row;
         }
     }
