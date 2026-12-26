@@ -99,7 +99,7 @@ public class LiveActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
         LinearLayout col = new LinearLayout(this);
-        col.setPadding(pad, pad, pad, pad);
+        col.setPadding(Ui.dp(this, 32), Ui.dp(this, 20), Ui.dp(this, 32), Ui.dp(this, 16)); // margem para TVs que cortam as bordas
         root.addView(col, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout leftCol = new LinearLayout(this);
@@ -113,7 +113,7 @@ public class LiveActivity extends Activity {
         time.setFormat24Hour("HH:mm  |  EEE, d MMM");
         time.setFormat12Hour("HH:mm  |  EEE, d MMM");
         time.setTextColor(Color.WHITE);
-        time.setTextSize(18);
+        time.setTextSize(20);
         time.setIncludeFontPadding(false);
         time.setGravity(android.view.Gravity.END);
         info.addView(time);
@@ -133,16 +133,16 @@ public class LiveActivity extends Activity {
         video.addView(touch, new FrameLayout.LayoutParams(-1, -1));
         // Pré-visualização pequena (16:9, 32% da altura) para o guia ficar mais acima.
         int videoHeight = Math.round(Math.min(getResources().getDisplayMetrics().heightPixels,
-                getResources().getDisplayMetrics().widthPixels) * 0.32f);
+                getResources().getDisplayMetrics().widthPixels) * 0.34f);
         LinearLayout.LayoutParams videoSize = new LinearLayout.LayoutParams(videoHeight * 16 / 9, videoHeight);
-        videoSize.gravity = android.view.Gravity.END;
+        videoSize.gravity = android.view.Gravity.START; // encostada à lista
         videoSize.topMargin = Ui.dp(this, 6);
         info.addView(video, videoSize);
-        infoTitle = Ui.text(this, info, "A carregar…", 18, Color.WHITE);
-        infoTime = Ui.text(this, info, "", 13, Ui.ACCENT);
+        infoTitle = Ui.text(this, info, "A carregar…", 24, Color.WHITE);
+        infoTime = Ui.text(this, info, "", 18, Ui.ACCENT);
         progress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         info.addView(progress, new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
-        infoText = Ui.text(this, info, "", 12, Color.LTGRAY);
+        infoText = Ui.text(this, info, "", 16, Color.LTGRAY);
         infoText.setMaxLines(8);
 
         LinearLayout bar = new LinearLayout(this);
@@ -597,12 +597,13 @@ public class LiveActivity extends Activity {
                 row.setPadding(v, v, v, v);
                 TextView n = new TextView(LiveActivity.this);
                 n.setTextColor(Color.LTGRAY);
+                n.setTextSize(17);
                 row.addView(n, new LinearLayout.LayoutParams(Ui.dp(LiveActivity.this, 40), -2));
                 row.addView(new android.widget.ImageView(LiveActivity.this),
-                        new LinearLayout.LayoutParams(Ui.dp(LiveActivity.this, 40), Ui.dp(LiveActivity.this, 24)));
+                        new LinearLayout.LayoutParams(Ui.dp(LiveActivity.this, 48), Ui.dp(LiveActivity.this, 30)));
                 TextView t = new TextView(LiveActivity.this);
                 t.setTextColor(Color.WHITE);
-                t.setTextSize(15);
+                t.setTextSize(19);
                 t.setSingleLine(true);
                 t.setEllipsize(TextUtils.TruncateAt.END);
                 t.setPadding(v, 0, 0, 0);

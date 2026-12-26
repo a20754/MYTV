@@ -56,19 +56,19 @@ public class MainActivity extends Activity {
         clock.setTextColor(Color.WHITE);
         clock.setTextSize(20);
         header.addView(clock);
-        status = Ui.text(this, col, "", 16, Color.WHITE);
-        vpnStatus = Ui.text(this, col, "", 16, Color.WHITE);
+        status = Ui.text(this, col, "", 19, Color.WHITE);
+        vpnStatus = Ui.text(this, col, "", 19, Color.WHITE);
 
         LinearLayout r1 = row(col), r2 = row(col), r3 = row(col);
-        tv = tile(r1, "TV em direto e guia", () -> open(false));
-        films = tile(r1, "Filmes", () -> open(true));
-        tile(r1, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
-        portalButton = tile(r2, "Portal", this::choosePortal);
-        tile(r2, "Conta", this::account);
-        tile(r2, "Atualizar do painel", () -> sync(true));
-        vpnButton = tile(r3, "Ligar VPN", this::toggleVpn);
-        vpnChoose = tile(r3, "Servidor VPN", this::chooseVpn);
-        tile(r3, "Código VPN", this::vpnCode);
+        tv = tile(r1, R.drawable.ic_tv, "TV em direto e guia", () -> open(false));
+        films = tile(r1, R.drawable.ic_film, "Filmes", () -> open(true));
+        tile(r1, R.drawable.ic_rec, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
+        portalButton = tile(r2, R.drawable.ic_portal, "Portal", this::choosePortal);
+        tile(r2, R.drawable.ic_user, "Conta", this::account);
+        tile(r2, R.drawable.ic_sync, "Atualizar do painel", () -> sync(true));
+        vpnButton = tile(r3, R.drawable.ic_vpn, "Ligar VPN", this::toggleVpn);
+        vpnChoose = tile(r3, R.drawable.ic_server, "Servidor VPN", this::chooseVpn);
+        tile(r3, R.drawable.ic_key, "Código VPN", this::vpnCode);
         Ui.text(this, col, "MAC do aparelho: " + store.mac(), 13, Color.LTGRAY);
 
         ScrollView scroll = new ScrollView(this);
@@ -89,12 +89,34 @@ public class MainActivity extends Activity {
         return r;
     }
 
+    private android.graphics.drawable.Drawable card() {
+        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, shape(0xFFE08A00, 0xFFFFFFFF));
+        s.addState(new int[]{android.R.attr.state_pressed}, shape(0xFFE08A00, 0xFFFFFFFF));
+        s.addState(new int[]{}, shape(0xFF182744, 0xFF2C4270));
+        return s;
+    }
+
+    private android.graphics.drawable.GradientDrawable shape(int fill, int line) {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setColor(fill);
+        d.setStroke(Ui.dp(this, 2), line);
+        d.setCornerRadius(Ui.dp(this, 14));
+        return d;
+    }
+
     /** Cartão do menu: os cartões da mesma linha dividem a largura. */
-    private Button tile(LinearLayout row, String text, Runnable action) {
+    private Button tile(LinearLayout row, int icon, String text, Runnable action) {
         Button b = Ui.button(this, row, text, action);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 92), 1);
         lp.setMargins(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), 0);
         b.setLayoutParams(lp);
+        lp.height = Ui.dp(this, 112);
+        b.setTextSize(21);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
+        b.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 12));
+        b.setBackground(card());
         return b;
     }
 
@@ -342,9 +364,10 @@ public class MainActivity extends Activity {
                 : state.equals("AUTH_FAILED") ? "utilizador ou palavra-passe recusados" : "desligada";
         if (state.startsWith("Erro") || state.startsWith("Instale")) label = state;
         JSONObject v = store.selectedVpn();
+        if (v == null && !vpn.isOn()) label = "sem servidor: " + store.config().optString("vpn_info", "atualize o api.php no servidor");
         vpnStatus.setText("VPN: " + label + (v == null ? "" : " · " + v.optString("name")));
         vpnButton.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
-        vpnButton.setEnabled(v != null || vpn.isOn());
+        
         vpnChoose.setEnabled(store.vpns().length() > 1);
 
         JSONObject portal = store.portals().optJSONObject(store.selectedPortal());
@@ -368,6 +391,9 @@ public class MainActivity extends Activity {
             vpn.disconnect();
         } else if (store.selectedVpn() != null) {
             startVpn(store.selectedVpn());
+        } else {
+            Ui.toast(this, vpnStatus.getText().toString());
+            sync(true);
         }
     }
 
