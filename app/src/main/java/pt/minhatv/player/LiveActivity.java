@@ -285,7 +285,7 @@ public class LiveActivity extends Activity {
         if (categories.isEmpty()) return;
         String[] names = new String[categories.size()];
         for (int i = 0; i < names.length; i++) names[i] = categories.get(i).name;
-        new AlertDialog.Builder(this).setTitle("Grupo")
+        new AlertDialog.Builder(this).setTitle("País / grupo")
                 .setItems(names, (d, i) -> openGroup(categories.get(i))).show();
     }
 
@@ -556,6 +556,10 @@ public class LiveActivity extends Activity {
         int k = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (side.getVisibility() != View.VISIBLE && number.key(event)) return true;
+        if (k == KeyEvent.KEYCODE_DPAD_LEFT && side.getVisibility() != View.VISIBLE && list.hasFocus()) {
+            if (!down) chooseGroup();
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_DPAD_RIGHT && side.getVisibility() != View.VISIBLE && list.hasFocus()
                 && selected != null) {
             if (!down) VodActivity.catchup(this, portal, selected);

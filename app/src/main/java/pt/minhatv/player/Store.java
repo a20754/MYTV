@@ -14,7 +14,7 @@ import java.util.TimeZone;
 
 /** Identidade do aparelho e última configuração recebida do painel. */
 public final class Store {
-    public static final String VERSION = "2.7";
+    public static final String VERSION = "2.9";
     private final Context ctx;
     private final SharedPreferences p;
 

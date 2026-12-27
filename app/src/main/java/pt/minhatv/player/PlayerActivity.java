@@ -202,7 +202,7 @@ public class PlayerActivity extends Activity {
         final Portal.Entry e = BrowseActivity.entries.get(index);
         final int mine = ++request;
         if (!films) BrowseActivity.current = index;
-        if (films) Ui.toast(this, e.name);
+        if (films) Ui.toast(this, e.name + "   (▲ legendas)");
         else showProgram();
         Ui.background(this, () -> BrowseActivity.portal.streamUrl(films, e), url -> {
             if (mine != request || player == null) return;
@@ -212,10 +212,45 @@ public class PlayerActivity extends Activity {
         }, ex -> Ui.toast(this, ex.getMessage()));
     }
 
+    /** Escolher ou desligar as legendas do filme ou episódio. */
+    private void subtitles() {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.List<androidx.media3.common.TrackSelectionOverride> tracks = new java.util.ArrayList<>();
+        names.add("Desligadas");
+        for (androidx.media3.common.Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT) continue;
+            for (int t = 0; t < g.length; t++) {
+                if (!g.isTrackSupported(t)) continue;
+                String lang = g.getTrackFormat(t).language;
+                names.add(lang == null ? "Legendas " + names.size()
+                        : new java.util.Locale(lang).getDisplayLanguage(new java.util.Locale("pt", "PT")));
+                tracks.add(new androidx.media3.common.TrackSelectionOverride(g.getMediaTrackGroup(), t));
+            }
+        }
+        if (tracks.isEmpty()) {
+            Ui.toast(this, "Este vídeo não tem legendas");
+            return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("Legendas")
+                .setItems(names.toArray(new String[0]), (d, i) -> {
+                    if (player == null) return;
+                    androidx.media3.common.TrackSelectionParameters.Builder b =
+                            player.getTrackSelectionParameters().buildUpon()
+                                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, i == 0);
+                    if (i > 0) b.setOverrideForType(tracks.get(i - 1));
+                    player.setTrackSelectionParameters(b.build());
+                }).show();
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (Ui.menuKey(this, event)) return true;
         int k = event.getKeyCode();
+        if (films && player != null && (k == KeyEvent.KEYCODE_CAPTIONS
+                || k == KeyEvent.KEYCODE_DPAD_UP && !view.isControllerFullyVisible())) {
+            if (event.getAction() == KeyEvent.ACTION_UP) subtitles();
+            return true;
+        }
         if (!films && number.key(event)) return true;
         if (!films && k == KeyEvent.KEYCODE_DPAD_RIGHT && !BrowseActivity.entries.isEmpty()) {
             if (event.getAction() == KeyEvent.ACTION_UP) {

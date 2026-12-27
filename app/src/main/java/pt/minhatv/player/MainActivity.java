@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     private Store store;
     private Vpn vpn;
     private TextView status, vpnStatus;
-    private Button seriesButton, tv, films, portalButton, vpnButton, vpnChoose, accountButton;
+    private Button tv;
     private boolean autoDone, syncing;
 
     private final Runnable periodic = new Runnable() {
@@ -39,85 +39,105 @@ public class MainActivity extends Activity {
         store = new Store(this);
         vpn = new Vpn(this, s -> refresh());
 
+        LinearLayout screen = new LinearLayout(this);
+        screen.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B2B52, 0xFF070B14}));
+
+        LinearLayout menu = new LinearLayout(this);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        menu.setPadding(Ui.dp(this, 24), Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18));
+        Ui.text(this, menu, getString(R.string.app_name), 28, Ui.ACCENT);
+        tv = entry(menu, R.drawable.ic_tv, "TV", () -> open(false));
+        entry(menu, R.drawable.ic_film, "Filmes", () -> open(true));
+        entry(menu, R.drawable.ic_film, "Séries", this::series);
+        entry(menu, R.drawable.ic_sync, "Atualizar a lista", () -> sync(true));
+        entry(menu, R.drawable.ic_rec, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
+        entry(menu, R.drawable.ic_key, "Cronograma", this::schedule);
+        android.view.View line = new android.view.View(this);
+        line.setBackgroundColor(0x55FFFFFF);
+        menu.addView(line, new LinearLayout.LayoutParams(-1, Ui.dp(this, 1)));
+        entry(menu, R.drawable.ic_portal, "Ligações", this::choosePortal);
+        entry(menu, R.drawable.ic_server, "Definições", this::settings);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(0xE6101D40);
+        scroll.addView(menu);
+        screen.addView(scroll, new LinearLayout.LayoutParams(Ui.dp(this, 300), -1));
+
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 32);
-        col.setPadding(pad, pad / 2, pad, pad / 2);
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        col.addView(header, new LinearLayout.LayoutParams(-1, -2));
-        TextView title = Ui.text(this, header, getString(R.string.app_name), 30, Ui.ACCENT);
-        title.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        col.setGravity(android.view.Gravity.END);
+        col.setPadding(Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 40), Ui.dp(this, 24));
         android.widget.TextClock clock = new android.widget.TextClock(this);
         clock.setFormat24Hour("HH:mm  |  EEE, d MMM");
         clock.setFormat12Hour("HH:mm  |  EEE, d MMM");
         clock.setTextColor(Color.WHITE);
-        clock.setTextSize(20);
-        header.addView(clock);
-        status = Ui.text(this, col, "", 19, Color.WHITE);
-        vpnStatus = Ui.text(this, col, "", 19, Color.WHITE);
-
-        LinearLayout r1 = row(col), r2 = row(col), r3 = row(col);
-        tv = tile(r1, R.drawable.ic_tv, "TV em direto e guia", () -> open(false));
-        films = tile(r1, R.drawable.ic_film, "Filmes", () -> open(true));
-        seriesButton = tile(r1, R.drawable.ic_film, "Séries", this::series);
-        tile(r1, R.drawable.ic_rec, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
-        portalButton = tile(r2, R.drawable.ic_portal, "Portal", this::choosePortal);
-        accountButton = tile(r2, R.drawable.ic_user, "Conta", this::account);
-        tile(r2, R.drawable.ic_sync, "Atualizar do painel", () -> sync(true));
-        vpnButton = tile(r3, R.drawable.ic_vpn, "Ligar VPN", this::toggleVpn);
-        vpnChoose = tile(r3, R.drawable.ic_server, "Servidor VPN", this::chooseVpn);
-        Ui.text(this, col, "MAC do aparelho: " + store.mac(), 13, Color.LTGRAY);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackground(new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B2B52, 0xFF070B14}));
-        scroll.addView(col);
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.addView(scroll);
-        setContentView(root);
+        clock.setTextSize(22);
+        col.addView(clock);
+        status = Ui.text(this, col, "", 18, Color.WHITE);
+        vpnStatus = Ui.text(this, col, "", 18, Color.WHITE);
+        screen.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+        setContentView(screen);
         tv.requestFocus();
         refresh();
         Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
     }
 
-    private LinearLayout row(LinearLayout parent) {
-        LinearLayout r = new LinearLayout(this);
-        parent.addView(r, new LinearLayout.LayoutParams(-1, 0, 1)); // as linhas dividem a altura
-        return r;
+    /** Linha do menu lateral: ícone à esquerda e destaque arredondado. */
+    private Button entry(LinearLayout menu, int icon, String text, Runnable action) {
+        Button b = Ui.button(this, menu, text, action);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 46));
+        lp.topMargin = Ui.dp(this, 4);
+        b.setLayoutParams(lp);
+        b.setTextSize(19);
+        b.setTextColor(Color.WHITE);
+        b.setAllCaps(false);
+        b.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
+        b.setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0);
+        b.setCompoundDrawablePadding(Ui.dp(this, 14));
+        b.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        bg.addState(new int[]{android.R.attr.state_focused}, pill(0xFFE08A00));
+        bg.addState(new int[]{android.R.attr.state_pressed}, pill(0xFFE08A00));
+        bg.addState(new int[]{}, pill(0x00000000));
+        b.setBackground(bg);
+        return b;
     }
 
-    private android.graphics.drawable.Drawable card() {
-        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, shape(0xFFE08A00, 0xFFFFFFFF));
-        s.addState(new int[]{android.R.attr.state_pressed}, shape(0xFFE08A00, 0xFFFFFFFF));
-        s.addState(new int[]{}, shape(0xFF182744, 0xFF2C4270));
-        return s;
-    }
-
-    private android.graphics.drawable.GradientDrawable shape(int fill, int line) {
+    private android.graphics.drawable.GradientDrawable pill(int color) {
         android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
-        d.setColor(fill);
-        d.setStroke(Ui.dp(this, 2), line);
-        d.setCornerRadius(Ui.dp(this, 14));
+        d.setColor(color);
+        d.setCornerRadius(Ui.dp(this, 23));
         return d;
     }
 
-    /** Cartão do menu: os cartões da mesma linha dividem a largura. */
-    private Button tile(LinearLayout row, int icon, String text, Runnable action) {
-        Button b = Ui.button(this, row, text, action);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 92), 1);
-        lp.setMargins(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), 0);
-        b.setLayoutParams(lp);
-        lp.height = -1;
-        b.setGravity(android.view.Gravity.CENTER);
-        b.setTextSize(23);
-        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        b.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
-        b.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 12));
-        b.setBackground(card());
-        return b;
+    private void schedule() {
+        String[] list = Reminders.list(this);
+        if (list.length == 0) Ui.toast(this, "Sem programas agendados. Crie um lembrete num canal.");
+        else new AlertDialog.Builder(this).setTitle("Cronograma").setItems(list, null).show();
+    }
+
+    /** Definições: só as opções que se aplicam neste momento. */
+    private void settings() {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        java.util.List<Runnable> actions = new java.util.ArrayList<>();
+        JSONObject v = store.selectedVpn(), portal = currentPortal();
+        if (v != null && !v.optString("username").isEmpty()
+                || portal != null && "xtream".equals(portal.optString("type"))) {
+            names.add("Conta");
+            actions.add(this::account);
+        }
+        if (v != null || vpn.isOn()) {
+            names.add(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
+            actions.add(this::toggleVpn);
+        }
+        if (store.vpns().length() > 1) {
+            names.add("Servidor VPN");
+            actions.add(this::chooseVpn);
+        }
+        names.add("MAC: " + store.mac());
+        actions.add(() -> { });
+        new AlertDialog.Builder(this).setTitle("Definições")
+                .setItems(names.toArray(new String[0]), (d, i) -> actions.get(i).run()).show();
     }
 
     @Override
@@ -291,30 +311,7 @@ public class MainActivity extends Activity {
         JSONObject v = store.selectedVpn();
         if (v == null && !vpn.isOn()) label = "sem servidor: " + store.config().optString("vpn_info", "atualize o api.php no servidor");
         vpnStatus.setText("VPN: " + label + (v == null ? "" : " · " + v.optString("name")));
-        vpnButton.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
-        
-        // Só aparecem as opções que fazem alguma coisa.
-        show(vpnButton, v != null || vpn.isOn());
-        show(vpnChoose, store.vpns().length() > 1);
-        android.view.View vpnRow = (android.view.View) vpnButton.getParent();
-        vpnRow.setVisibility(v != null || vpn.isOn() || store.vpns().length() > 1
-                ? android.view.View.VISIBLE : android.view.View.GONE);
         vpnStatus.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
-
-        JSONObject portal = store.portals().optJSONObject(store.selectedPortal());
-        portalButton.setText(portal == null ? "Sem portal" : "Portal: " + portal.optString("name"));
-        tv.setEnabled(portal != null);
-        films.setEnabled(portal != null);
-        show(tv, portal != null);
-        show(films, portal != null);
-        show(seriesButton, portal != null && "xtream".equals(portal.optString("type")));
-        show(portalButton, store.portals().length() > 1);
-        show(accountButton, v != null && !v.optString("username").isEmpty()
-                || portal != null && "xtream".equals(portal.optString("type")));
-    }
-
-    private static void show(Button b, boolean visible) {
-        b.setVisibility(visible ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private void browse(boolean isFilms) {
