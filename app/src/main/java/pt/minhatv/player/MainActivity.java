@@ -87,8 +87,6 @@ public class MainActivity extends Activity {
         tv.requestFocus();
         refresh();
         Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
-        // Na primeira abertura, quem instala define o código dos adultos.
-        if (b == null && !Parental.hasCode(this)) Parental.change(this);
     }
 
     /** Linha do menu lateral: ícone à esquerda e destaque arredondado. */

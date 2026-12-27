@@ -97,8 +97,9 @@ final class Parental {
         return c.getSharedPreferences("parental", Context.MODE_PRIVATE);
     }
 
-    static boolean hasCode(Context c) {
-        return prefs(c).contains("code");
+    /** O código de fábrica é 0000 até ser trocado no menu. */
+    private static String code(Context c) {
+        return prefs(c).getString("code", "0000");
     }
 
     /** Corre a ação logo, ou só depois do código se o conteúdo estiver bloqueado. */
@@ -108,15 +109,8 @@ final class Parental {
     }
 
     static void ask(Activity a, Runnable ok, Runnable cancel) {
-        if (!hasCode(a)) {
-            create(a, () -> {
-                open();
-                ok.run();
-            }, cancel);
-            return;
-        }
-        input(a, "Código parental", code -> {
-            if (code.equals(prefs(a).getString("code", ""))) {
+        input(a, "Código parental", typed -> {
+            if (typed.equals(code(a))) {
                 open();
                 ok.run();
             } else {
@@ -126,33 +120,29 @@ final class Parental {
         }, cancel);
     }
 
-    /** Opção do menu: criar o código, ou trocá-lo depois de escrever o atual. */
+    /** Opção do menu: escrever o código atual e depois o novo, duas vezes. */
     static void change(Activity a) {
-        if (!hasCode(a)) create(a, null, null);
-        else input(a, "Código atual", code -> {
-            if (code.equals(prefs(a).getString("code", ""))) create(a, null, null);
+        input(a, "Código atual", typed -> {
+            if (typed.equals(code(a))) create(a);
             else Ui.toast(a, "Código errado");
         }, null);
     }
 
-    private static void create(Activity a, Runnable done, Runnable cancel) {
-        input(a, "Novo código para adultos (4 algarismos)", first -> {
+    private static void create(Activity a) {
+        input(a, "Novo código (4 algarismos)", first -> {
             if (!first.matches("\\d{4}")) {
                 Ui.toast(a, "O código tem de ter 4 algarismos");
-                if (cancel != null) cancel.run();
                 return;
             }
             input(a, "Repita o código", second -> {
                 if (!first.equals(second)) {
                     Ui.toast(a, "Os códigos não são iguais");
-                    if (cancel != null) cancel.run();
                     return;
                 }
                 prefs(a).edit().putString("code", first).apply();
                 Ui.toast(a, "Código guardado");
-                if (done != null) done.run();
-            }, cancel);
-        }, cancel);
+            }, null);
+        }, null);
     }
 
     private static void input(Activity a, String heading, Ui.Done<String> done, Runnable cancel) {
