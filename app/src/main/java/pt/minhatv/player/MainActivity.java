@@ -190,22 +190,10 @@ public class MainActivity extends Activity {
         autoDone = true;
     }
 
+    /** A VPN é toda gerida pelo painel: o cliente nunca escreve dados de VPN. */
     private void startVpn(JSONObject v) {
         store.setActiveVpn(v.toString());
-        String key = "vpn" + v.optInt("id");
-        // Só pede dados se o ficheiro .ovpn exigir utilizador e palavra-passe.
-        if (!v.optString("username").isEmpty() || !v.optString("config").matches("(?s).*(^|\\n)[ \\t]*auth-user-pass[ \\t\\r]*(\\n.*|$)")) {
-            vpn.connect(v);
-        } else if (store.account(key, "user").isEmpty()) {
-            login("VPN: " + v.optString("name"), key, () -> startVpn(v));
-        } else {
-            try {
-                vpn.connect(new JSONObject(v.toString()).put("username", store.account(key, "user"))
-                        .put("password", store.account(key, "pass")));
-            } catch (org.json.JSONException e) {
-                Ui.toast(this, e.getMessage());
-            }
-        }
+        vpn.connect(v);
     }
 
     private JSONObject currentPortal() {
@@ -238,24 +226,14 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Alterar os dados guardados do portal e, se houver, da VPN. */
+    /** Alterar os dados de TV guardados no aparelho. */
     private void account() {
-        JSONObject o = currentPortal(), v = store.selectedVpn();
-        java.util.List<String> names = new java.util.ArrayList<>(), keys = new java.util.ArrayList<>();
-        if (o != null && "xtream".equals(o.optString("type"))) {
-            names.add(o.optString("name"));
-            keys.add(o.optString("url"));
-        }
-        if (v != null) {
-            names.add("VPN: " + v.optString("name"));
-            keys.add("vpn" + v.optInt("id"));
-        }
-        if (names.isEmpty()) {
+        JSONObject o = currentPortal();
+        if (o == null || !"xtream".equals(o.optString("type"))) {
             Ui.toast(this, "Este portal usa o MAC do aparelho");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("Conta").setItems(names.toArray(new String[0]),
-                (d, i) -> login(names.get(i), keys.get(i), () -> { })).show();
+        login(o.optString("name"), o.optString("url"), this::loadExpiry);
     }
 
     private void login(String title, String key, Runnable then) {
@@ -304,8 +282,7 @@ public class MainActivity extends Activity {
         vpnStatus.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
 
         JSONObject portal = currentPortal();
-        boolean account = v != null && !v.optString("username").isEmpty()
-                || portal != null && "xtream".equals(portal.optString("type"));
+        boolean account = portal != null && "xtream".equals(portal.optString("type"));
         accountItem.setVisibility(account ? android.view.View.VISIBLE : android.view.View.GONE);
         vpnItem.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
         vpnItem.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
