@@ -25,7 +25,7 @@ public class VodActivity extends Activity {
     private boolean series;
     private ArrayAdapter<Portal.Entry> categories, items;
     private ImageView cover, back;
-    private TextView title, info;
+    private TextView title, info, header;
     private Portal.Entry selected;
     private int request;
 
@@ -43,7 +43,11 @@ public class VodActivity extends Activity {
         grid.setNumColumns(4);
         grid.setDrawSelectorOnTop(true);
         grid.setSelector(new android.graphics.drawable.ColorDrawable(Color.argb(90, 25, 211, 240)));
-        root.addView(grid, new LinearLayout.LayoutParams(0, -1, 5));
+        LinearLayout middle = new LinearLayout(this);
+        middle.setOrientation(LinearLayout.VERTICAL);
+        root.addView(middle, new LinearLayout.LayoutParams(0, -1, 5));
+        header = Ui.text(this, middle, "", 18, Color.WHITE);
+        middle.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout side = new LinearLayout(this);
         side.setOrientation(LinearLayout.VERTICAL);
         cover = new ImageView(this);
@@ -126,10 +130,13 @@ public class VodActivity extends Activity {
         items.clear();
         selected = null;
         title.setText("A carregar…");
+        header.setText(c.name);
         Ui.background(this, () -> series ? portal.series(c.id) : portal.items(true, c.id, 1).entries, list -> {
             if (mine != request) return;
             items.addAll(list);
-            title.setText(c.name + " (" + list.size() + ")");
+            String word = series ? (list.size() == 1 ? " série)" : " séries)") : (list.size() == 1 ? " filme)" : " filmes)");
+            header.setText(c.name + "   (" + list.size() + word);
+            title.setText(c.name);
         }, e -> title.setText(e.getMessage()));
     }
 

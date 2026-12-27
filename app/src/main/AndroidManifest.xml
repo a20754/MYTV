@@ -27,6 +27,7 @@
         </activity>
         <activity android:name=".BrowseActivity" />
         <activity android:name=".VodActivity" />
+        <activity android:name=".RadioActivity" />
         <activity
             android:name=".LiveActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />

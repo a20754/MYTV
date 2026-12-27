@@ -79,6 +79,29 @@ public final class XtreamPortal implements Portal {
         return new Page(out, false);
     }
 
+    @Override
+    public List<Entry> radios() throws Exception {
+        java.util.Set<String> groups = new java.util.HashSet<>();
+        for (Entry c : categories(false)) {
+            if (Portal.isRadioGroup(c.name)) groups.add(c.id);
+        }
+        JSONArray a = api("&action=get_live_streams");
+        List<Entry> out = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.getJSONObject(i);
+            if (!o.optString("stream_type").startsWith("radio") && !groups.contains(o.optString("category_id"))) continue;
+            Entry e = new Entry(o.optString("stream_id"), o.optString("name"), "ts");
+            e.logo = o.optString("stream_icon");
+            out.add(e);
+        }
+        return out;
+    }
+
+    @Override
+    public String radioUrl(Entry e) {
+        return streamUrl(false, e);
+    }
+
     String expiry() throws Exception {
         long end = new org.json.JSONObject(request("")).getJSONObject("user_info").optLong("exp_date");
         return end <= 0 ? "sem limite" : new java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ROOT)

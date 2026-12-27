@@ -113,7 +113,9 @@ public final class StalkerPortal implements Portal {
                 out.add(new Entry(o.optString("id"), o.optString("name"), o.optString("cmd")));
             }
             int per = js.optInt("max_page_items", 0);
-            return new Page(out, per > 0 && page * per < js.optInt("total_items", 0));
+            Page result = new Page(out, per > 0 && page * per < js.optInt("total_items", 0));
+            result.total = js.optInt("total_items", 0);
+            return result;
         }
         if (channels == null) {
             channels = ((JSONObject) call("type=itv&action=get_all_channels")).getJSONArray("data");
@@ -125,6 +127,42 @@ public final class StalkerPortal implements Portal {
             }
         }
         return new Page(out, false);
+    }
+
+    /** Primeiro a secção de rádio do portal; se não houver, os grupos de TV chamados "Rádio". */
+    @Override
+    public List<Entry> radios() throws Exception {
+        List<Entry> out = new ArrayList<>();
+        Exception failure = null;
+        try {
+            for (int page = 1; page <= 100; page++) {
+                JSONObject js = (JSONObject) call("type=radio&action=get_ordered_list&sortby=number&p=" + page);
+                JSONArray a = js.getJSONArray("data");
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    Entry e = new Entry(o.optString("id"), o.optString("name"), o.optString("cmd"));
+                    e.info = "radio";
+                    out.add(e);
+                }
+                if (a.length() == 0 || out.size() >= js.optInt("total_items", 0)) break;
+            }
+        } catch (Exception e) {
+            failure = e;
+        }
+        if (!out.isEmpty()) return out;
+        for (Entry c : categories(false)) {
+            if (Portal.isRadioGroup(c.name)) out.addAll(items(false, c.id, 1).entries);
+        }
+        if (out.isEmpty() && failure != null) throw failure;
+        return out;
+    }
+
+    @Override
+    public String radioUrl(Entry e) throws Exception {
+        if (!"radio".equals(e.info)) return streamUrl(false, e);
+        String link = e.data.trim().replaceFirst("^\\S+\\s+(?=[a-z]+://)", "");
+        if (!link.matches("(?i)^(https?|rtsp|rtmp)://.*")) throw new IOException("O portal não devolveu o endereço da rádio.");
+        return link;
     }
 
     @Override

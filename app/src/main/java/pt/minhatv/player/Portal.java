@@ -28,6 +28,8 @@ public interface Portal {
     final class Page {
         public final List<Entry> entries;
         public final boolean hasMore;
+        /** Total indicado pelo portal; 0 se não for conhecido. */
+        public int total;
 
         public Page(List<Entry> entries, boolean hasMore) {
             this.entries = entries;
@@ -41,6 +43,18 @@ public interface Portal {
     Page items(boolean films, String categoryId, int page) throws Exception;
 
     String streamUrl(boolean films, Entry e) throws Exception;
+
+    /** Todas as rádios que o portal disponibiliza. */
+    List<Entry> radios() throws Exception;
+
+    String radioUrl(Entry e) throws Exception;
+
+    /** Grupos com "Rádio" no nome também contam como rádios. */
+    static boolean isRadioGroup(String name) {
+        return java.util.regex.Pattern.compile("(^|[^\\p{L}])r[aá]dios?($|[^\\p{L}])",
+                java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE)
+                .matcher(name).find();
+    }
 
     /** Programa atual e seguintes de um canal. Lista vazia se o portal não tiver guia. */
     List<Program> epg(Entry channel) throws Exception;

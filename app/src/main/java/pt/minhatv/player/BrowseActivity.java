@@ -98,7 +98,9 @@ public class BrowseActivity extends Activity {
             items.clear();
             for (Portal.Entry e : entries) items.add(e.name);
             if (hasMore) items.add("Carregar mais…");
-            title.setText(c.name + (entries.isEmpty() ? ": vazio" : ""));
+            String count = result.total > 0 ? String.valueOf(result.total) : entries.size() + (hasMore ? "+" : "");
+            String word = "1".equals(count) ? (films ? " filme" : " canal") : (films ? " filmes" : " canais");
+            title.setText(c.name + (entries.isEmpty() ? ": vazio" : "   (" + count + word + ")"));
         }, e -> {
             if (mine == request) failed(e);
         });

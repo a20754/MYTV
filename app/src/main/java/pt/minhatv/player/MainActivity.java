@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
         tv = entry(menu, R.drawable.ic_tv, "TV", () -> open(false));
         entry(menu, R.drawable.ic_film, "Filmes", () -> open(true));
         entry(menu, R.drawable.ic_film, "Séries", this::series);
+        entry(menu, R.drawable.ic_radio, "Rádios", this::radios);
         entry(menu, R.drawable.ic_sync, "Atualizar a lista", () -> sync(true));
         entry(menu, R.drawable.ic_rec, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
         entry(menu, R.drawable.ic_key, "Cronograma", this::schedule);
@@ -212,6 +213,16 @@ public class MainActivity extends Activity {
             browse(true);
         } else {
             startActivity(new Intent(this, LiveActivity.class));
+        }
+    }
+
+    private void radios() {
+        JSONObject o = currentPortal();
+        if (o == null) return;
+        if ("xtream".equals(o.optString("type")) && store.account(o.optString("url"), "user").isEmpty()) {
+            login(o.optString("name"), o.optString("url"), this::radios);
+        } else {
+            startActivity(new Intent(this, RadioActivity.class));
         }
     }
 

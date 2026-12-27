@@ -74,6 +74,7 @@ public class LiveActivity extends Activity {
     private Portal.Entry selected;
     private String playingId = "";
     private int request, streamRequest;
+    private String groupName = "";
     private boolean started;
 
     private final Runnable previewSelected = () -> startPreview(selected);
@@ -290,7 +291,8 @@ public class LiveActivity extends Activity {
     }
 
     private void openGroup(Portal.Entry group) {
-        groupButton.setText("Grupo: " + group.name + "   (▶ gravações)");
+        groupName = group.name;
+        groupButton.setText("Grupo: " + groupName);
         final int mine = ++request;
         if (group.id.equals(FAVORITES)) {
             List<Portal.Entry> out = new ArrayList<>();
@@ -315,6 +317,8 @@ public class LiveActivity extends Activity {
     private void showChannels(List<Portal.Entry> result) {
         channels.clear();
         channels.addAll(result);
+        groupButton.setText("Grupo: " + groupName + "   (" + channels.size()
+                + (channels.size() == 1 ? " canal)" : " canais)"));
         rows.notifyDataSetChanged();
         list.setSelection(0);
         list.requestFocus();
