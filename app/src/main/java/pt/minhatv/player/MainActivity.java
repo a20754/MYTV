@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Liga automaticamente e volta a ligar se o ficheiro .ovpn mudar no painel. */
+    /** Liga ao abrir só se o painel o pedir; volta a ligar se o ficheiro mudar com a VPN ligada. */
     private void applyVpnChanges() {
         JSONObject v = store.selectedVpn();
         String activeVpn = store.activeVpn();
@@ -182,9 +182,11 @@ public class MainActivity extends Activity {
             return;
         }
         if (v == null) return;
-        // Liga sozinha ao abrir e volta a ligar se o ficheiro mudar no painel.
-        if (!activeVpn.isEmpty() && !activeVpn.equals(v.toString())) startVpn(v);
-        else if (!autoDone && !vpn.isOn()) startVpn(v);
+        if (vpn.isOn()) {
+            if (!activeVpn.isEmpty() && !activeVpn.equals(v.toString())) startVpn(v);
+        } else if (!autoDone && store.config().optBoolean("vpn_auto")) {
+            startVpn(v);
+        }
         autoDone = true;
     }
 
