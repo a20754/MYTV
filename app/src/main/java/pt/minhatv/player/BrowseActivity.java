@@ -38,7 +38,7 @@ public class BrowseActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Ui.BG);
         int pad = Ui.dp(this, 16);
-        root.setPadding(pad, pad, pad, pad);
+        root.setPadding(pad * 2, pad, pad * 3, pad);
         title = Ui.text(this, root, "A carregar…", 18, Color.WHITE);
         LinearLayout row = new LinearLayout(this);
         root.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));

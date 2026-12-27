@@ -79,6 +79,12 @@ public final class XtreamPortal implements Portal {
         return new Page(out, false);
     }
 
+    String expiry() throws Exception {
+        long end = new org.json.JSONObject(request("")).getJSONObject("user_info").optLong("exp_date");
+        return end <= 0 ? "sem limite" : new java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.ROOT)
+                .format(new java.util.Date(end * 1000));
+    }
+
     /** Todos os canais que o fornecedor grava no servidor. */
     List<Entry> archived() throws Exception {
         JSONArray a = api("&action=get_live_streams");

@@ -36,6 +36,7 @@ public class VodActivity extends Activity {
         series = getIntent().getBooleanExtra("series", false);
         LinearLayout root = new LinearLayout(this);
         root.setBackgroundColor(Ui.BG);
+        root.setPadding(Ui.dp(this, 32), Ui.dp(this, 20), Ui.dp(this, 44), Ui.dp(this, 20));
         ListView left = new ListView(this);
         root.addView(left, new LinearLayout.LayoutParams(0, -1, 2));
         GridView grid = new GridView(this);

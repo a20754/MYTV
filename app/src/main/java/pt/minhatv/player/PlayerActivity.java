@@ -179,6 +179,8 @@ public class PlayerActivity extends Activity {
             }
         });
         view.setPlayer(player);
+        View controls = view.findViewById(androidx.media3.ui.R.id.exo_controller);
+        if (controls != null) controls.setPadding(Ui.dp(this, 32), 0, Ui.dp(this, 44), Ui.dp(this, 20));
         play();
     }
 

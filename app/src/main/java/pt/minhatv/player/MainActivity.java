@@ -22,7 +22,8 @@ public class MainActivity extends Activity {
     private Store store;
     private Vpn vpn;
     private TextView status, vpnStatus;
-    private Button tv;
+    private Button tv, accountItem, vpnItem, serverItem;
+    private TextView expiry;
     private boolean autoDone, syncing;
 
     private final Runnable periodic = new Runnable() {
@@ -56,8 +57,9 @@ public class MainActivity extends Activity {
         android.view.View line = new android.view.View(this);
         line.setBackgroundColor(0x55FFFFFF);
         menu.addView(line, new LinearLayout.LayoutParams(-1, Ui.dp(this, 1)));
-        entry(menu, R.drawable.ic_portal, "Ligações", this::choosePortal);
-        entry(menu, R.drawable.ic_server, "Definições", this::settings);
+        accountItem = entry(menu, R.drawable.ic_user, "Conta", this::account);
+        vpnItem = entry(menu, R.drawable.ic_vpn, "Ligar VPN", this::toggleVpn);
+        serverItem = entry(menu, R.drawable.ic_server, "Servidor VPN", this::chooseVpn);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xE6101D40);
         scroll.addView(menu);
@@ -75,6 +77,8 @@ public class MainActivity extends Activity {
         col.addView(clock);
         status = Ui.text(this, col, "", 18, Color.WHITE);
         vpnStatus = Ui.text(this, col, "", 18, Color.WHITE);
+        expiry = Ui.text(this, col, "", 20, Ui.ACCENT);
+        Ui.text(this, col, "MAC: " + store.mac(), 14, Color.LTGRAY);
         screen.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
         setContentView(screen);
         tv.requestFocus();
@@ -85,10 +89,10 @@ public class MainActivity extends Activity {
     /** Linha do menu lateral: ícone à esquerda e destaque arredondado. */
     private Button entry(LinearLayout menu, int icon, String text, Runnable action) {
         Button b = Ui.button(this, menu, text, action);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 46));
-        lp.topMargin = Ui.dp(this, 4);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, Ui.dp(this, 40));
+        lp.topMargin = Ui.dp(this, 2);
         b.setLayoutParams(lp);
-        b.setTextSize(19);
+        b.setTextSize(18);
         b.setTextColor(Color.WHITE);
         b.setAllCaps(false);
         b.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
@@ -116,28 +120,12 @@ public class MainActivity extends Activity {
         else new AlertDialog.Builder(this).setTitle("Cronograma").setItems(list, null).show();
     }
 
-    /** Definições: só as opções que se aplicam neste momento. */
-    private void settings() {
-        java.util.List<String> names = new java.util.ArrayList<>();
-        java.util.List<Runnable> actions = new java.util.ArrayList<>();
-        JSONObject v = store.selectedVpn(), portal = currentPortal();
-        if (v != null && !v.optString("username").isEmpty()
-                || portal != null && "xtream".equals(portal.optString("type"))) {
-            names.add("Conta");
-            actions.add(this::account);
-        }
-        if (v != null || vpn.isOn()) {
-            names.add(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
-            actions.add(this::toggleVpn);
-        }
-        if (store.vpns().length() > 1) {
-            names.add("Servidor VPN");
-            actions.add(this::chooseVpn);
-        }
-        names.add("MAC: " + store.mac());
-        actions.add(() -> { });
-        new AlertDialog.Builder(this).setTitle("Definições")
-                .setItems(names.toArray(new String[0]), (d, i) -> actions.get(i).run()).show();
+    /** Data de expiração da conta, pedida ao fornecedor. */
+    private void loadExpiry() {
+        Ui.background(this, () -> {
+            Portal p = store.openPortal();
+            return p instanceof XtreamPortal ? ((XtreamPortal) p).expiry() : "indisponível neste portal";
+        }, text -> expiry.setText("Expira: " + text), e -> expiry.setText("Expira: indisponível"));
     }
 
     @Override
@@ -312,6 +300,15 @@ public class MainActivity extends Activity {
         if (v == null && !vpn.isOn()) label = "sem servidor: " + store.config().optString("vpn_info", "atualize o api.php no servidor");
         vpnStatus.setText("VPN: " + label + (v == null ? "" : " · " + v.optString("name")));
         vpnStatus.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
+
+        JSONObject portal = currentPortal();
+        boolean account = v != null && !v.optString("username").isEmpty()
+                || portal != null && "xtream".equals(portal.optString("type"));
+        accountItem.setVisibility(account ? android.view.View.VISIBLE : android.view.View.GONE);
+        vpnItem.setText(vpn.isOn() ? "Desligar VPN" : "Ligar VPN");
+        vpnItem.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
+        serverItem.setVisibility(store.vpns().length() > 1 ? android.view.View.VISIBLE : android.view.View.GONE);
+        loadExpiry();
     }
 
     private void browse(boolean isFilms) {
