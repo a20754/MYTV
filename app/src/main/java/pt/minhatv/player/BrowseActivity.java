@@ -103,4 +103,9 @@ public class BrowseActivity extends Activity {
             if (mine == request) failed(e);
         });
     }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return Ui.menuKey(this, event) || super.dispatchKeyEvent(event);
+    }
 }

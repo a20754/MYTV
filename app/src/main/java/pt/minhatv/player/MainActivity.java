@@ -22,7 +22,7 @@ public class MainActivity extends Activity {
     private Store store;
     private Vpn vpn;
     private TextView status, vpnStatus;
-    private Button tv, films, portalButton, vpnButton, vpnChoose, accountButton;
+    private Button seriesButton, tv, films, portalButton, vpnButton, vpnChoose, accountButton;
     private boolean autoDone, syncing;
 
     private final Runnable periodic = new Runnable() {
@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
         LinearLayout r1 = row(col), r2 = row(col), r3 = row(col);
         tv = tile(r1, R.drawable.ic_tv, "TV em direto e guia", () -> open(false));
         films = tile(r1, R.drawable.ic_film, "Filmes", () -> open(true));
+        seriesButton = tile(r1, R.drawable.ic_film, "Séries", this::series);
         tile(r1, R.drawable.ic_rec, "Gravações", () -> startActivity(new Intent(this, RecordingsActivity.class)));
         portalButton = tile(r2, R.drawable.ic_portal, "Portal", this::choosePortal);
         accountButton = tile(r2, R.drawable.ic_user, "Conta", this::account);
@@ -301,6 +302,7 @@ public class MainActivity extends Activity {
         films.setEnabled(portal != null);
         show(tv, portal != null);
         show(films, portal != null);
+        show(seriesButton, portal != null && "xtream".equals(portal.optString("type")));
         show(portalButton, store.portals().length() > 1);
         show(accountButton, v != null && !v.optString("username").isEmpty()
                 || portal != null && "xtream".equals(portal.optString("type")));

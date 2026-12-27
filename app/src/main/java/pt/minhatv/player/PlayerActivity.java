@@ -174,6 +174,7 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException error) {
+                if (Playback.retryAsHls(player, error)) return;
                 Ui.toast(PlayerActivity.this, "Não foi possível reproduzir (" + error.getErrorCodeName() + ")");
             }
         });
@@ -213,6 +214,7 @@ public class PlayerActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Ui.menuKey(this, event)) return true;
         int k = event.getKeyCode();
         if (!films && number.key(event)) return true;
         if (!films && k == KeyEvent.KEYCODE_DPAD_RIGHT && !BrowseActivity.entries.isEmpty()) {

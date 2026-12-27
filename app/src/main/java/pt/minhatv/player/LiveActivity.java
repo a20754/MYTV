@@ -138,12 +138,12 @@ public class LiveActivity extends Activity {
         videoSize.gravity = android.view.Gravity.START; // encostada à lista
         videoSize.topMargin = Ui.dp(this, 6);
         info.addView(video, videoSize);
-        infoTitle = Ui.text(this, info, "A carregar…", 24, Color.WHITE);
-        infoTime = Ui.text(this, info, "", 18, Ui.ACCENT);
+        infoTitle = Ui.text(this, info, "A carregar…", 26, Color.WHITE);
+        infoTime = Ui.text(this, info, "", 21, Ui.ACCENT);
         progress = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         info.addView(progress, new LinearLayout.LayoutParams(-1, Ui.dp(this, 6)));
-        infoText = Ui.text(this, info, "", 16, Color.LTGRAY);
-        infoText.setMaxLines(8);
+        infoText = Ui.text(this, info, "", 19, Color.LTGRAY);
+        infoText.setMaxLines(14);
 
         LinearLayout bar = new LinearLayout(this);
         leftCol.addView(bar, new LinearLayout.LayoutParams(-1, -2));
@@ -246,6 +246,7 @@ public class LiveActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException error) {
+                if (Playback.retryAsHls(player, error)) return;
                 Ui.toast(LiveActivity.this, "Não foi possível reproduzir (" + error.getErrorCodeName() + ")");
             }
         });
@@ -395,11 +396,11 @@ public class LiveActivity extends Activity {
         long now = System.currentTimeMillis() / 1000;
         progress.setProgress((int) Math.max(0, (now - p.start) * 100 / Math.max(1, p.stop - p.start)));
         StringBuilder later = new StringBuilder();
-        for (int i = 1; i < Math.min(3, next.size()); i++) {
+        for (int i = 1; i < Math.min(6, next.size()); i++) {
             later.append('\n').append(hour(next.get(i).start)).append("  ").append(next.get(i).title);
         }
-        String about = p.description.length() > 180 ? p.description.substring(0, 180) + "…" : p.description;
-        infoText.setText(about + later);
+        String about = p.description.length() > 140 ? p.description.substring(0, 140) + "…" : p.description;
+        infoText.setText((later.length() > 0 ? later.substring(1) + "\n\n" : "") + about);
     }
 
     private void startPreview(Portal.Entry e) {
@@ -551,6 +552,7 @@ public class LiveActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (Ui.menuKey(this, event)) return true;
         int k = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (side.getVisibility() != View.VISIBLE && number.key(event)) return true;

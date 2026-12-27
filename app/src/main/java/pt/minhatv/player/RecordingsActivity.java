@@ -83,4 +83,9 @@ public class RecordingsActivity extends Activity {
             }
         }).show();
     }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return Ui.menuKey(this, event) || super.dispatchKeyEvent(event);
+    }
 }

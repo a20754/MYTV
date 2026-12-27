@@ -181,4 +181,9 @@ public class VodActivity extends Activity {
                 list -> pick(a, channel.name, list, x -> watch(a, x.data)),
                 e -> Ui.toast(a, e.getMessage()));
     }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        return Ui.menuKey(this, event) || super.dispatchKeyEvent(event);
+    }
 }

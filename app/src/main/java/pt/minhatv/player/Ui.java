@@ -80,4 +80,15 @@ final class Ui {
     static void toast(Activity a, String msg) {
         Toast.makeText(a, msg, Toast.LENGTH_LONG).show();
     }
+
+    static boolean menuKey(android.app.Activity a, android.view.KeyEvent event) {
+        int key = event.getKeyCode();
+        if (key != android.view.KeyEvent.KEYCODE_MENU && key != android.view.KeyEvent.KEYCODE_SETTINGS) return false;
+        if (event.getAction() == android.view.KeyEvent.ACTION_UP) {
+            a.startActivity(new android.content.Intent(a, MainActivity.class)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        }
+        return true;
+    }
 }
