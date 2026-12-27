@@ -240,7 +240,7 @@ public class LiveActivity extends Activity {
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setUserAgent("Lavf53.32.100")
                 .setAllowCrossProtocolRedirects(true);
-        player = new ExoPlayer.Builder(this)
+        player = new ExoPlayer.Builder(this, Playback.renderers(this))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .build();
         player.addListener(new Player.Listener() {

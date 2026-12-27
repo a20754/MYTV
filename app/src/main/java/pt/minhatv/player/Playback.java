@@ -6,6 +6,13 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 
 final class Playback {
+    /** Usa primeiro o FFmpeg no áudio: há boxes sem descodificador para alguns formatos. */
+    static androidx.media3.exoplayer.RenderersFactory renderers(android.content.Context c) {
+        return new androidx.media3.exoplayer.DefaultRenderersFactory(c)
+                .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                .setEnableDecoderFallback(true);
+    }
+
     /** Alguns servidores enviam HLS sem o indicar no endereço: tenta outra vez como HLS. */
     static boolean retryAsHls(Player player, PlaybackException error) {
         MediaItem item = player.getCurrentMediaItem();

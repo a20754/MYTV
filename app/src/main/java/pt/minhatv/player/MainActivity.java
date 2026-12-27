@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         Ui.text(this, col, "MAC do aparelho: " + store.mac(), 13, Color.LTGRAY);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         scroll.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xFF1B2B52, 0xFF070B14}));
         scroll.addView(col);
@@ -83,7 +84,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout row(LinearLayout parent) {
         LinearLayout r = new LinearLayout(this);
-        parent.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        parent.addView(r, new LinearLayout.LayoutParams(-1, 0, 1)); // as linhas dividem a altura
         return r;
     }
 
@@ -109,8 +110,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 92), 1);
         lp.setMargins(Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6), 0);
         b.setLayoutParams(lp);
-        lp.height = Ui.dp(this, 112);
-        b.setTextSize(21);
+        lp.height = -1;
+        b.setGravity(android.view.Gravity.CENTER);
+        b.setTextSize(23);
         b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         b.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
         b.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 12));
@@ -294,6 +296,9 @@ public class MainActivity extends Activity {
         // Só aparecem as opções que fazem alguma coisa.
         show(vpnButton, v != null || vpn.isOn());
         show(vpnChoose, store.vpns().length() > 1);
+        android.view.View vpnRow = (android.view.View) vpnButton.getParent();
+        vpnRow.setVisibility(v != null || vpn.isOn() || store.vpns().length() > 1
+                ? android.view.View.VISIBLE : android.view.View.GONE);
         vpnStatus.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
 
         JSONObject portal = store.portals().optJSONObject(store.selectedPortal());
