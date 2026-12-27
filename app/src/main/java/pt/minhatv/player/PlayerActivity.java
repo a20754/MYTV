@@ -274,16 +274,13 @@ public class PlayerActivity extends Activity {
         if (!films && player != null && !BrowseActivity.entries.isEmpty()) {
             boolean ok = k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER;
             boolean info = k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU;
-            // VOLTAR: regressa uma vez ao canal anterior; a seguir sai.
-            boolean back = k == KeyEvent.KEYCODE_BACK && previous >= 0;
-            if (ok || info || back) {
+            // VOLTAR sai para a grelha; o canal anterior fica na tecla própria do comando.
+            boolean last = k == KeyEvent.KEYCODE_LAST_CHANNEL && previous >= 0;
+            if (ok || info || last) {
                 if (event.getAction() == KeyEvent.ACTION_UP) {
                     if (ok) channelList();
                     else if (info) showProgram();
-                    else {
-                        change(previous);
-                        previous = -1;
-                    }
+                    else change(previous);
                 }
                 return true;
             }
