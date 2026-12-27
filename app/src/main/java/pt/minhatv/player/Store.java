@@ -173,6 +173,14 @@ public final class Store {
 
     // Se o URL do portal for novo, usa o último utilizador e senha.
     public String account(String str, String str2) {
+        // O login definido no painel tem prioridade.
+        JSONArray list = portals();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o.optString("url").equals(str) && !o.optString("user").isEmpty()) {
+                return o.optString(str2);
+            }
+        }
         String value = this.p.getString("acc:" + str + ":" + str2, "");
         if (value.isEmpty() && str.startsWith("http")) {
             return this.p.getString("lastLogin:" + str2, "");
