@@ -174,8 +174,8 @@ public class PlayerActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override
             public void onPlayerError(PlaybackException error) {
-                if (Playback.retryAsHls(player, error)) return;
-                Ui.toast(PlayerActivity.this, "Não foi possível reproduzir (" + error.getErrorCodeName() + ")");
+                if (Playback.recover(player, error)) return;
+                Ui.toast(PlayerActivity.this, "Canal ou vídeo indisponível neste momento");
             }
         });
         view.setPlayer(player);

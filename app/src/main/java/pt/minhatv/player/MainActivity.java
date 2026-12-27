@@ -309,6 +309,7 @@ public class MainActivity extends Activity {
         vpnItem.setVisibility(v != null || vpn.isOn() ? android.view.View.VISIBLE : android.view.View.GONE);
         serverItem.setVisibility(store.vpns().length() > 1 ? android.view.View.VISIBLE : android.view.View.GONE);
         loadExpiry();
+        Updater.check(this, store.config());
     }
 
     private void browse(boolean isFilms) {

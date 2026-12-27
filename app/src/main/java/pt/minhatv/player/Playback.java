@@ -53,6 +53,43 @@ final class Playback {
         mixer.putChannelMixingMatrix(new androidx.media3.common.audio.ChannelMixingMatrix(in, out, m));
     }
 
+    private static final int MAX_TRIES = 4;
+    private static String lastChannel = "";
+    private static int tries;
+    private static long lastError;
+
+    /**
+     * Tenta recuperar sozinho: primeiro como HLS, depois alterna entre .ts e .m3u8 (canais em direto)
+     * e volta a pedir, com pausas cada vez maiores. Devolve false quando já não há mais a tentar.
+     */
+    static boolean recover(Player player, PlaybackException error) {
+        if (retryAsHls(player, error)) return true;
+        MediaItem item = player.getCurrentMediaItem();
+        if (item == null || item.localConfiguration == null) return false;
+        android.net.Uri uri = item.localConfiguration.uri;
+        String url = uri.toString();
+        String channel = url.replaceAll("\\.(ts|m3u8)(?=$|\\?)", "");
+        long now = android.os.SystemClock.elapsedRealtime();
+        // Outro canal, ou passou muito tempo desde o último erro: recomeça a contagem.
+        if (!channel.equals(lastChannel) || now - lastError > 60000) tries = 0;
+        lastChannel = channel;
+        lastError = now;
+        if (++tries > MAX_TRIES) return false;
+        boolean film = url.contains("/movie/") || url.contains("/series/");
+        if (!film && tries % 2 == 1) {
+            url = url.matches(".*\\.ts($|\\?.*)") ? url.replaceFirst("\\.ts(?=$|\\?)", ".m3u8")
+                    : url.replaceFirst("\\.m3u8(?=$|\\?)", ".ts");
+        }
+        final MediaItem next = MediaItem.fromUri(url);
+        new android.os.Handler(player.getApplicationLooper()).postDelayed(() -> {
+            if (player.getCurrentMediaItem() != item) return; // entretanto mudou de canal
+            player.setMediaItem(next);
+            player.prepare();
+            player.play();
+        }, 1000L * tries);
+        return true;
+    }
+
     /** Alguns servidores enviam HLS sem o indicar no endereço: tenta outra vez como HLS. */
     static boolean retryAsHls(Player player, PlaybackException error) {
         MediaItem item = player.getCurrentMediaItem();
