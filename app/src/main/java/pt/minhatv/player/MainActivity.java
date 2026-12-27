@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Parental.watch(getApplication()); // antes do primeiro onStart
         store = new Store(this);
         vpn = new Vpn(this, s -> refresh());
 
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
         line.setBackgroundColor(0x55FFFFFF);
         menu.addView(line, new LinearLayout.LayoutParams(-1, Ui.dp(this, 1)));
         accountItem = entry(menu, R.drawable.ic_user, "Conta", this::account);
+        entry(menu, R.drawable.ic_key, "Código parental", () -> Parental.change(this));
         vpnItem = entry(menu, R.drawable.ic_vpn, "Ligar VPN", this::toggleVpn);
         serverItem = entry(menu, R.drawable.ic_server, "Servidor VPN", this::chooseVpn);
         ScrollView scroll = new ScrollView(this);
@@ -85,6 +87,8 @@ public class MainActivity extends Activity {
         tv.requestFocus();
         refresh();
         Reminders.schedule(this); // repõe os lembretes após reiniciar o aparelho
+        // Na primeira abertura, quem instala define o código dos adultos.
+        if (b == null && !Parental.hasCode(this)) Parental.change(this);
     }
 
     /** Linha do menu lateral: ícone à esquerda e destaque arredondado. */
@@ -132,6 +136,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        Parental.lock(); // voltar ao menu volta a bloquear os adultos
         vpn.bind();
         timer.post(periodic);
     }

@@ -79,6 +79,10 @@ public class PlayerActivity extends Activity {
 
     private void change(int i) {
         if (player == null || i == index) return;
+        if (Parental.locked(BrowseActivity.entries.get(i))) {
+            Parental.ask(this, () -> change(i), null);
+            return;
+        }
         previous = index;
         index = i;
         player.stop();
@@ -87,7 +91,7 @@ public class PlayerActivity extends Activity {
 
     private void channelList() {
         String[] names = new String[BrowseActivity.entries.size()];
-        for (int i = 0; i < names.length; i++) names[i] = (i + 1) + "  " + BrowseActivity.entries.get(i).name;
+        for (int i = 0; i < names.length; i++) names[i] = (i + 1) + "  " + BrowseActivity.entries.get(i);
         android.app.AlertDialog d = new android.app.AlertDialog.Builder(this).setTitle("Canais")
                 .setSingleChoiceItems(names, index, (dialog, i) -> {
                     dialog.dismiss();
@@ -202,6 +206,13 @@ public class PlayerActivity extends Activity {
             return;
         }
         final Portal.Entry e = BrowseActivity.entries.get(index);
+        if (Parental.locked(e)) {
+            Parental.ask(this, () -> {
+                if (player != null) play();
+            }, this::finish);
+            return;
+        }
+        if (!e.adult) Parental.lock();
         final int mine = ++request;
         if (!films) BrowseActivity.current = index;
         if (films) Ui.toast(this, e.name + "   (▲ legendas)");

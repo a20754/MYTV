@@ -54,7 +54,7 @@ public class BrowseActivity extends Activity {
         left.setAdapter(categories);
         right.setAdapter(items);
 
-        left.setOnItemClickListener((p, v, i, id) -> {
+        left.setOnItemClickListener((p, v, i, id) -> Parental.enter(this, categories.getItem(i), () -> {
             category = categories.getItem(i);
             entries.clear();
             items.clear();
@@ -62,10 +62,11 @@ public class BrowseActivity extends Activity {
             loading = false;
             request++; // ignora respostas de uma categoria anterior
             loadPage();
-        });
+        }));
         right.setOnItemClickListener((p, v, i, id) -> {
             if (i >= entries.size()) loadPage();
-            else startActivity(new Intent(this, PlayerActivity.class).putExtra("films", films).putExtra("index", i));
+            else Parental.allow(this, entries.get(i),
+                    () -> startActivity(new Intent(this, PlayerActivity.class).putExtra("films", films).putExtra("index", i)));
         });
 
         Ui.background(this, () -> {
@@ -96,7 +97,7 @@ public class BrowseActivity extends Activity {
             hasMore = result.hasMore;
             entries.addAll(result.entries);
             items.clear();
-            for (Portal.Entry e : entries) items.add(e.name);
+            for (Portal.Entry e : entries) items.add(e.toString());
             if (hasMore) items.add("Carregar mais…");
             String count = result.total > 0 ? String.valueOf(result.total) : entries.size() + (hasMore ? "+" : "");
             String word = "1".equals(count) ? (films ? " filme" : " canal") : (films ? " filmes" : " canais");

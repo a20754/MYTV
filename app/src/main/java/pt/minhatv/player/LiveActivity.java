@@ -177,11 +177,14 @@ public class LiveActivity extends Activity {
         list.setOnItemClickListener((p, v, i, id) -> {
             Portal.Entry e = channels.get(i);
             // Primeiro toque: pré-visualizar. Segundo toque no mesmo canal: ecrã inteiro.
-            if (e.id.equals(playingId)) fullScreen(e);
-            else {
-                select(e);
-                startPreview(e);
-            }
+            Parental.allow(this, e, () -> {
+                if (e.id.equals(playingId)) fullScreen(e);
+                else {
+                    rows.notifyDataSetChanged();
+                    select(e);
+                    startPreview(e);
+                }
+            });
         });
         list.setOnItemLongClickListener((p, v, i, id) -> {
             select(channels.get(i));
@@ -224,8 +227,15 @@ public class LiveActivity extends Activity {
             BrowseActivity.portal = portal;
             categories.add(new Portal.Entry(FAVORITES, FAVORITES, ""));
             categories.addAll(result);
-            if (store.favorites().length() > 0 || categories.size() == 1) openGroup(categories.get(0));
-            else openGroup(categories.get(1));
+            // Nunca abre sozinho num grupo de adultos.
+            Portal.Entry start = categories.get(0);
+            for (int i = 1; store.favorites().length() == 0 && i < categories.size(); i++) {
+                if (!categories.get(i).adult) {
+                    start = categories.get(i);
+                    break;
+                }
+            }
+            openGroup(start);
         }, this::failed);
     }
 
@@ -285,9 +295,9 @@ public class LiveActivity extends Activity {
     private void chooseGroup() {
         if (categories.isEmpty()) return;
         String[] names = new String[categories.size()];
-        for (int i = 0; i < names.length; i++) names[i] = categories.get(i).name;
+        for (int i = 0; i < names.length; i++) names[i] = categories.get(i).toString();
         new AlertDialog.Builder(this).setTitle("País / grupo")
-                .setItems(names, (d, i) -> openGroup(categories.get(i))).show();
+                .setItems(names, (d, i) -> Parental.enter(this, categories.get(i), () -> openGroup(categories.get(i)))).show();
     }
 
     private void openGroup(Portal.Entry group) {
@@ -302,6 +312,7 @@ public class LiveActivity extends Activity {
                 Portal.Entry f = new Portal.Entry(o.optString("id"), o.optString("name"), o.optString("data"));
                 f.logo = o.optString("logo");
                 f.archive = o.optInt("archive");
+                f.adult = o.optBoolean("adult") || Parental.isAdultName(f.name);
                 out.add(f);
             }
             showChannels(out);
@@ -387,6 +398,13 @@ public class LiveActivity extends Activity {
             infoText.setText("");
             return;
         }
+        if (Parental.locked(selected)) {
+            infoTitle.setText("🔒 Canal bloqueado");
+            infoTime.setText("");
+            progress.setProgress(0);
+            infoText.setText("Carregue em OK e escreva o código.");
+            return;
+        }
         List<Program> next = upcoming(selected);
         infoTitle.setText(selected.name);
         if (next.isEmpty()) {
@@ -409,6 +427,13 @@ public class LiveActivity extends Activity {
 
     private void startPreview(Portal.Entry e) {
         if (e == null || !started || e.id.equals(playingId)) return;
+        if (Parental.locked(e)) {
+            streamRequest++;
+            playingId = "";
+            if (player != null) player.stop();
+            return;
+        }
+        if (!e.adult) Parental.lock();
         playingId = e.id;
         final int mine = ++streamRequest;
         if (player != null) player.stop();
@@ -425,6 +450,10 @@ public class LiveActivity extends Activity {
     }
 
     private void fullScreen(Portal.Entry e) {
+        if (Parental.locked(e)) {
+            Parental.ask(this, () -> fullScreen(e), null);
+            return;
+        }
         int index = channels.indexOf(e);
         if (index < 0) return;
         ui.removeCallbacks(previewSelected);
@@ -460,6 +489,10 @@ public class LiveActivity extends Activity {
     private void openPanel() {
         final Portal.Entry e = selected;
         if (e == null) return;
+        if (Parental.locked(e)) {
+            Parental.ask(this, this::openPanel, null);
+            return;
+        }
         ui.removeCallbacks(previewSelected);
         panel.removeAllViews();
         Ui.text(this, panel, e.name, 18, Ui.ACCENT);
@@ -625,6 +658,10 @@ public class LiveActivity extends Activity {
             Img.load((android.widget.ImageView) row.getChildAt(1), e.logo);
             ((TextView) row.getChildAt(2)).setText((store.isFavorite(e.id) ? "★ " : "") + (e.archive > 0 ? "↺ " : "")
                     + e.name + (next.isEmpty() ? "" : "  - " + next.get(0).title));
+            if (Parental.locked(e)) {
+                ((android.widget.ImageView) row.getChildAt(1)).setVisibility(View.INVISIBLE);
+                ((TextView) row.getChildAt(2)).setText("🔒 " + e.name);
+            } else ((android.widget.ImageView) row.getChildAt(1)).setVisibility(View.VISIBLE);
             return row;
         }
     }

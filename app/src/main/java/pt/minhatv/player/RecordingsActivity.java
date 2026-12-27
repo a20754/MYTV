@@ -34,8 +34,14 @@ public class RecordingsActivity extends Activity {
         adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
         list.setAdapter(adapter);
         list.setOnItemClickListener((p, v, i, id) -> {
+            Parental.lock(); // cada gravação de adultos pede o código
             if (i < server.size()) VodActivity.catchup(this, portal, server.get(i));
-            else options(files.get(i - server.size()));
+            else {
+                File f = files.get(i - server.size());
+                Portal.Entry check = new Portal.Entry("", f.getName(), "");
+                check.adult = Parental.isAdultName(f.getName());
+                Parental.allow(this, check, () -> options(f));
+            }
         });
         Ui.toast(this, "A carregar os canais gravados pelo fornecedor…");
         Ui.background(this, () -> {
@@ -57,7 +63,7 @@ public class RecordingsActivity extends Activity {
     private void load() {
         files.clear();
         adapter.clear();
-        for (Portal.Entry e : server) adapter.add("↺  " + e.name + "   (" + e.archive + " dias)");
+        for (Portal.Entry e : server) adapter.add("↺  " + e + "   (" + e.archive + " dias)");
         File[] found = RecordService.folder(this).listFiles((d, n) -> n.endsWith(".ts"));
         if (found == null) return;
         Arrays.sort(found, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));

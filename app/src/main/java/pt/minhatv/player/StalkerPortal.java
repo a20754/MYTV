@@ -19,6 +19,7 @@ public final class StalkerPortal implements Portal {
     private String endpoint;
     private volatile String token = "";
     private JSONArray channels;
+    private final java.util.Set<String> adultLive = new java.util.HashSet<>(), adultFilms = new java.util.HashSet<>();
 
     public StalkerPortal(String url, String mac, String timezone) {
         this.url = url.trim();
@@ -94,9 +95,13 @@ public final class StalkerPortal implements Portal {
         if (!(js instanceof JSONArray)) throw new IOException("O portal não devolveu categorias.");
         JSONArray a = (JSONArray) js;
         List<Entry> out = new ArrayList<>();
+        if (films) out.add(new Entry(RECENT, "🕒 Recentes", ""));
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
-            out.add(new Entry(o.optString("id"), o.optString("title"), ""));
+            Entry c = new Entry(o.optString("id"), o.optString("title"), "");
+            c.adult = o.optInt("censored") == 1 || Parental.isAdultName(c.name);
+            if (c.adult) (films ? adultFilms : adultLive).add(c.id);
+            out.add(c);
         }
         return out;
     }
@@ -105,16 +110,20 @@ public final class StalkerPortal implements Portal {
     public synchronized Page items(boolean films, String categoryId, int page) throws Exception {
         List<Entry> out = new ArrayList<>();
         if (films) {
+            boolean recent = RECENT.equals(categoryId);
             JSONObject js = (JSONObject) call("type=vod&action=get_ordered_list&category="
-                    + Http.enc(categoryId) + "&sortby=added&p=" + page);
+                    + (recent ? "*" : Http.enc(categoryId)) + "&sortby=added&p=" + page);
             JSONArray a = js.getJSONArray("data");
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.getJSONObject(i);
-                out.add(new Entry(o.optString("id"), o.optString("name"), o.optString("cmd")));
+                Entry e = new Entry(o.optString("id"), o.optString("name"), o.optString("cmd"));
+                e.adult = o.optInt("censored") == 1 || adultFilms.contains(categoryId)
+                        || adultFilms.contains(o.optString("category_id"));
+                if (!recent || !e.adult && !Parental.isAdultName(e.name)) out.add(e);
             }
             int per = js.optInt("max_page_items", 0);
             Page result = new Page(out, per > 0 && page * per < js.optInt("total_items", 0));
-            result.total = js.optInt("total_items", 0);
+            result.total = recent ? 0 : js.optInt("total_items", 0);
             return result;
         }
         if (channels == null) {
@@ -123,7 +132,10 @@ public final class StalkerPortal implements Portal {
         for (int i = 0; i < channels.length(); i++) {
             JSONObject o = channels.getJSONObject(i);
             if ("*".equals(categoryId) || categoryId.equals(o.optString("tv_genre_id"))) {
-                out.add(new Entry(o.optString("id"), o.optString("name"), o.optString("cmd")));
+                Entry e = new Entry(o.optString("id"), o.optString("name"), o.optString("cmd"));
+                e.adult = o.optInt("censored") == 1 || adultLive.contains(o.optString("tv_genre_id"))
+                        || Parental.isAdultName(e.name);
+                out.add(e);
             }
         }
         return new Page(out, false);

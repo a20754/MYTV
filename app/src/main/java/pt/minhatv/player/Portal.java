@@ -4,6 +4,10 @@ import java.util.List;
 
 /** Interface comum aos portais Stalker e Xtream. */
 public interface Portal {
+    /** Categoria especial com o último conteúdo adicionado. */
+    String RECENT = "recentes";
+    int RECENT_LIMIT = 100;
+
     final class Entry {
         public final String id;
         public final String name;
@@ -12,6 +16,8 @@ public interface Portal {
         /** Capa ou logótipo, texto descritivo e dias de catch-up (vêm do fornecedor). */
         public String logo = "", info = "", backdrop = "";
         public int archive;
+        /** Conteúdo para adultos: pede o código parental. */
+        public boolean adult;
 
         public Entry(String id, String name, String data) {
             this.id = id;
@@ -21,7 +27,7 @@ public interface Portal {
 
         @Override
         public String toString() {
-            return name;
+            return adult ? "🔒 " + name : name;
         }
     }
 

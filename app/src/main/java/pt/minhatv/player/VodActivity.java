@@ -98,7 +98,8 @@ public class VodActivity extends Activity {
         };
         left.setAdapter(categories);
         grid.setAdapter(items);
-        left.setOnItemClickListener((p, v, i, id) -> open(categories.getItem(i)));
+        left.setOnItemClickListener((p, v, i, id) ->
+                Parental.enter(this, categories.getItem(i), () -> open(categories.getItem(i))));
         grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> p, View v, int i, long id) {
@@ -120,7 +121,12 @@ public class VodActivity extends Activity {
             return series ? portal.seriesCategories() : portal.categories(true);
         }, list -> {
             categories.addAll(list);
-            if (!list.isEmpty()) open(list.get(0));
+            title.setText("Escolha uma categoria");
+            for (Portal.Entry c : list) {
+                if (c.adult || Portal.RECENT.equals(c.id) && list.size() > 1) continue;
+                open(c);
+                break;
+            }
             left.requestFocus();
         }, e -> title.setText(e.getMessage()));
     }
@@ -158,6 +164,10 @@ public class VodActivity extends Activity {
     }
 
     private void play(Portal.Entry e) {
+        if (Parental.locked(e)) {
+            Parental.ask(this, () -> play(e), null);
+            return;
+        }
         if (!series) {
             watch(this, portal.streamUrl(true, e));
             return;
@@ -181,6 +191,10 @@ public class VodActivity extends Activity {
     }
 
     static void catchup(Activity a, Portal portal, Portal.Entry channel) {
+        if (Parental.locked(channel)) {
+            Parental.ask(a, () -> catchup(a, portal, channel), null);
+            return;
+        }
         if (!(portal instanceof XtreamPortal) || channel.archive < 1) {
             Ui.toast(a, "Este canal não tem gravações no servidor");
             return;

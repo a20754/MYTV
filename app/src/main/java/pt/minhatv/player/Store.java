@@ -86,7 +86,7 @@ public final class Store {
             }
         }
         if (!z) {
-            jSONArray.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("data", entry.data).put("logo", entry.logo).put("archive", entry.archive));
+            jSONArray.put(new JSONObject().put("id", entry.id).put("name", entry.name).put("data", entry.data).put("logo", entry.logo).put("archive", entry.archive).put("adult", entry.adult));
         }
         this.p.edit().putString("fav:" + portalName(), jSONArray.toString()).apply();
         return !z;

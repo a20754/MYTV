@@ -8,6 +8,8 @@ import java.util.List;
 
 public final class XtreamPortal implements Portal {
     private final String base, user, pass;
+    private final java.util.Set<String> adultLive = new java.util.HashSet<>(), adultFilms = new java.util.HashSet<>(),
+            adultSeries = new java.util.HashSet<>();
 
     public XtreamPortal(String url, String user, String pass) {
         this.base = url.trim().replaceAll("/(player_api\\.php.*)?$", "");
@@ -57,15 +59,47 @@ public final class XtreamPortal implements Portal {
     public List<Entry> categories(boolean films) throws Exception {
         JSONArray a = api("&action=get_" + (films ? "vod" : "live") + "_categories");
         List<Entry> out = new ArrayList<>();
+        if (films) out.add(new Entry(RECENT, "🕒 Recentes", ""));
         for (int i = 0; i < a.length(); i++) {
             JSONObject o = a.getJSONObject(i);
-            out.add(new Entry(o.optString("category_id"), o.optString("category_name"), ""));
+            Entry c = new Entry(o.optString("category_id"), o.optString("category_name"), "");
+            c.adult = Parental.isAdultName(c.name);
+            if (c.adult) (films ? adultFilms : adultLive).add(c.id);
+            out.add(c);
+        }
+        return out;
+    }
+
+    private boolean adultChannel(JSONObject o, Entry e) {
+        return o.optInt("is_adult") == 1 || adultLive.contains(o.optString("category_id"))
+                || Parental.isAdultName(e.name);
+    }
+
+    /** Os mais recentes primeiro, pela data que o fornecedor indica. */
+    private static List<JSONObject> newest(JSONArray a, String dateField) throws Exception {
+        List<JSONObject> list = new ArrayList<>();
+        for (int i = 0; i < a.length(); i++) list.add(a.getJSONObject(i));
+        java.util.Collections.sort(list, (x, y) -> Long.compare(y.optLong(dateField), x.optLong(dateField)));
+        return list;
+    }
+
+    /** Filmes recentes, sem conteúdo para adultos. */
+    private List<Entry> recentFilms() throws Exception {
+        List<Entry> out = new ArrayList<>();
+        for (JSONObject o : newest(api("&action=get_vod_streams"), "added")) {
+            Entry e = new Entry(o.optString("stream_id"), o.optString("name"), o.optString("container_extension", "mp4"));
+            if (o.optInt("is_adult") == 1 || adultFilms.contains(o.optString("category_id"))
+                    || Parental.isAdultName(e.name)) continue;
+            e.logo = o.optString("stream_icon");
+            out.add(e);
+            if (out.size() == RECENT_LIMIT) break;
         }
         return out;
     }
 
     @Override
     public Page items(boolean films, String categoryId, int page) throws Exception {
+        if (films && RECENT.equals(categoryId)) return new Page(recentFilms(), false);
         JSONArray a = api("&action=get_" + (films ? "vod" : "live") + "_streams&category_id=" + Http.enc(categoryId));
         List<Entry> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
@@ -74,6 +108,7 @@ public final class XtreamPortal implements Portal {
                     films ? o.optString("container_extension", "mp4") : "ts");
             e.logo = o.optString("stream_icon");
             e.archive = o.optInt("tv_archive") == 1 ? o.optInt("tv_archive_duration", 1) : 0;
+            e.adult = films ? o.optInt("is_adult") == 1 || adultFilms.contains(categoryId) : adultChannel(o, e);
             out.add(e);
         }
         return new Page(out, false);
@@ -110,6 +145,7 @@ public final class XtreamPortal implements Portal {
 
     /** Todos os canais que o fornecedor grava no servidor. */
     List<Entry> archived() throws Exception {
+        categories(false); // para saber que grupos são de adultos
         JSONArray a = api("&action=get_live_streams");
         List<Entry> out = new ArrayList<>();
         for (int i = 0; i < a.length(); i++) {
@@ -118,6 +154,7 @@ public final class XtreamPortal implements Portal {
             Entry e = new Entry(o.optString("stream_id"), o.optString("name"), "ts");
             e.logo = o.optString("stream_icon");
             e.archive = o.optInt("tv_archive_duration", 1);
+            e.adult = adultChannel(o, e);
             out.add(e);
         }
         return out;
@@ -126,17 +163,27 @@ public final class XtreamPortal implements Portal {
     List<Entry> seriesCategories() throws Exception {
         JSONArray a = api("&action=get_series_categories");
         List<Entry> out = new ArrayList<>();
+        out.add(new Entry(RECENT, "🕒 Recentes", ""));
         for (int i = 0; i < a.length(); i++) {
-            out.add(new Entry(a.getJSONObject(i).optString("category_id"), a.getJSONObject(i).optString("category_name"), ""));
+            Entry c = new Entry(a.getJSONObject(i).optString("category_id"), a.getJSONObject(i).optString("category_name"), "");
+            c.adult = Parental.isAdultName(c.name);
+            if (c.adult) adultSeries.add(c.id);
+            out.add(c);
         }
         return out;
     }
 
     List<Entry> series(String category) throws Exception {
-        JSONArray a = api("&action=get_series&category_id=" + Http.enc(category));
+        boolean recent = RECENT.equals(category);
+        JSONArray a = api("&action=get_series" + (recent ? "" : "&category_id=" + Http.enc(category)));
+        List<JSONObject> found = new ArrayList<>();
+        if (recent) found = newest(a, "last_modified");
+        else for (int i = 0; i < a.length(); i++) found.add(a.getJSONObject(i));
         List<Entry> out = new ArrayList<>();
-        for (int i = 0; i < a.length(); i++) {
-            JSONObject o = a.getJSONObject(i);
+        for (JSONObject o : found) {
+            if (recent && (adultSeries.contains(o.optString("category_id"))
+                    || Parental.isAdultName(o.optString("name")))) continue;
+            if (recent && out.size() == RECENT_LIMIT) break;
             Entry e = new Entry(o.optString("series_id"), o.optString("name"), "");
             e.logo = o.optString("cover");
             e.info = describe(o);
