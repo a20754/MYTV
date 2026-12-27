@@ -4,7 +4,10 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
@@ -40,7 +43,32 @@ public class RadioActivity extends Activity {
         ListView list = new ListView(this);
         root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
-        stations = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        stations = new ArrayAdapter<Portal.Entry>(this, 0) {
+            @Override
+            public View getView(int i, View old, ViewGroup parent) {
+                LinearLayout row = (LinearLayout) old;
+                if (row == null) {
+                    row = new LinearLayout(RadioActivity.this);
+                    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    int p = Ui.dp(RadioActivity.this, 8);
+                    row.setPadding(p, p, p, p);
+                    row.addView(new ImageView(RadioActivity.this),
+                            new LinearLayout.LayoutParams(Ui.dp(RadioActivity.this, 64), Ui.dp(RadioActivity.this, 44)));
+                    TextView name = new TextView(RadioActivity.this);
+                    name.setTextColor(Color.WHITE);
+                    name.setTextSize(19);
+                    name.setSingleLine(true);
+                    name.setPadding(p * 2, 0, 0, 0);
+                    row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+                }
+                Portal.Entry e = getItem(i);
+                ImageView logo = (ImageView) row.getChildAt(0);
+                Img.load(logo, e.logo);
+                if (e.logo.isEmpty()) logo.setImageResource(R.drawable.ic_radio);
+                ((TextView) row.getChildAt(1)).setText(e.toString());
+                return row;
+            }
+        };
         list.setAdapter(stations);
         list.setOnItemClickListener((p, v, i, id) -> toggle(stations.getItem(i)));
 

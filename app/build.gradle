@@ -8,8 +8,8 @@ android {
         applicationId 'pt.minhatv.player'
         minSdk 21
         targetSdk 34
-        versionCode 34
-        versionName '4.2'
+        versionCode 35
+        versionName '4.3'
     }
     packaging {
         // O motor OpenVPN tem de ser extraído na instalação para poder arrancar.

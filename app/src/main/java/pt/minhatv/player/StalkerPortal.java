@@ -154,6 +154,8 @@ public final class StalkerPortal implements Portal {
                     JSONObject o = a.getJSONObject(i);
                     Entry e = new Entry(o.optString("id"), o.optString("name"), o.optString("cmd"));
                     e.info = "radio";
+                    String logo = o.optString("logo");
+                    if (logo.startsWith("http")) e.logo = logo;
                     out.add(e);
                 }
                 if (a.length() == 0 || out.size() >= js.optInt("total_items", 0)) break;
