@@ -22,6 +22,7 @@ public class PlayerActivity extends Activity {
     private ExoPlayer player;
     private boolean films;
     private int index, request, previous = -1;
+    private Reconnect reconnect;
     private String file;
 
     @Override
@@ -175,13 +176,19 @@ public class PlayerActivity extends Activity {
         player = new ExoPlayer.Builder(this, Playback.renderers(this))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .build();
-        player.addListener(new Player.Listener() {
-            @Override
-            public void onPlayerError(PlaybackException error) {
-                if (Playback.recover(player, error)) return;
-                Ui.toast(PlayerActivity.this, "Canal ou vídeo indisponível neste momento");
-            }
-        });
+        if (file == null && !films) {
+            reconnect = new Reconnect(player, this::restart,
+                    () -> Ui.toast(this, "Sem sinal. A tentar ligar…"));
+            player.addListener(reconnect);
+        } else {
+            player.addListener(new Player.Listener() {
+                @Override
+                public void onPlayerError(PlaybackException error) {
+                    if (Playback.recover(player, error)) return;
+                    Ui.toast(PlayerActivity.this, "Canal ou vídeo indisponível neste momento");
+                }
+            });
+        }
         view.setPlayer(player);
         View controls = view.findViewById(androidx.media3.ui.R.id.exo_controller);
         if (controls != null) controls.setPadding(Ui.dp(this, 32), 0, Ui.dp(this, 44), Ui.dp(this, 20));
@@ -192,12 +199,30 @@ public class PlayerActivity extends Activity {
     protected void onStop() {
         super.onStop();
         request++;
+        if (reconnect != null) reconnect.cancel();
         number.cancel();
         if (player != null) player.release();
         player = null;
     }
 
+    /** Volta a ligar o canal atual com um endereço novo, sem repetir a informação no ecrã. */
+    private void restart() {
+        if (player == null || index >= BrowseActivity.entries.size()) return;
+        final Portal.Entry e = BrowseActivity.entries.get(index);
+        final int mine = request;
+        Ui.background(this, () -> BrowseActivity.portal.streamUrl(false, e), url -> {
+            if (mine != request || player == null) return;
+            player.stop();
+            player.setMediaItem(MediaItem.fromUri(url));
+            player.prepare();
+            player.play();
+        }, ex -> {
+            if (mine == request && reconnect != null) reconnect.schedule();
+        });
+    }
+
     private void play() {
+        if (reconnect != null) reconnect.cancel();
         if (file != null) {
             player.setMediaItem(MediaItem.fromUri(file.startsWith("http") ? file
                     : android.net.Uri.fromFile(new java.io.File(file)).toString()));
@@ -222,7 +247,11 @@ public class PlayerActivity extends Activity {
             player.setMediaItem(MediaItem.fromUri(url));
             player.prepare();
             player.play();
-        }, ex -> Ui.toast(this, ex.getMessage()));
+        }, ex -> {
+            if (mine != request) return;
+            Ui.toast(this, ex.getMessage());
+            if (reconnect != null) reconnect.schedule();
+        });
     }
 
     /** Escolher ou desligar as legendas do filme ou episódio. */

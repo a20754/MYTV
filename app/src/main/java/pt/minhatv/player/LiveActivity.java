@@ -75,6 +75,7 @@ public class LiveActivity extends Activity {
     private String playingId = "";
     private int request, streamRequest;
     private String groupName = "";
+    private Reconnect reconnect;
     private boolean started;
 
     private final Runnable previewSelected = () -> startPreview(selected);
@@ -254,13 +255,9 @@ public class LiveActivity extends Activity {
         player = new ExoPlayer.Builder(this, Playback.renderers(this))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .build();
-        player.addListener(new Player.Listener() {
-            @Override
-            public void onPlayerError(PlaybackException error) {
-                if (Playback.recover(player, error)) return;
-                Ui.toast(LiveActivity.this, "Canal ou vídeo indisponível neste momento");
-            }
-        });
+        reconnect = new Reconnect(player, this::restartPreview,
+                () -> Ui.toast(this, "Sem sinal. A tentar ligar…"));
+        player.addListener(reconnect);
         preview.setPlayer(player);
         ui.post(clock);
         // De volta do ecrã inteiro: fica no canal que se estava a ver.
@@ -277,6 +274,7 @@ public class LiveActivity extends Activity {
     protected void onStop() {
         super.onStop();
         started = false;
+        if (reconnect != null) reconnect.cancel();
         number.cancel();
         ui.removeCallbacksAndMessages(null);
         fetching.clear();
@@ -425,8 +423,25 @@ public class LiveActivity extends Activity {
         infoText.setText((later.length() > 0 ? later.substring(1) + "\n\n" : "") + about);
     }
 
+    /** Volta a ligar o canal da pré-visualização com um endereço novo. */
+    private void restartPreview() {
+        final Portal.Entry e = selected;
+        final int mine = streamRequest;
+        if (e == null || !started || !e.id.equals(playingId)) return;
+        Ui.background(this, () -> portal.streamUrl(false, e), url -> {
+            if (mine != streamRequest || player == null) return;
+            player.stop();
+            player.setMediaItem(MediaItem.fromUri(url));
+            player.prepare();
+            player.play();
+        }, ex -> {
+            if (mine == streamRequest) reconnect.schedule();
+        });
+    }
+
     private void startPreview(Portal.Entry e) {
         if (e == null || !started || e.id.equals(playingId)) return;
+        reconnect.cancel();
         if (Parental.locked(e)) {
             streamRequest++;
             playingId = "";
@@ -555,6 +570,7 @@ public class LiveActivity extends Activity {
                     ui.removeCallbacks(previewSelected);
                     streamRequest++;
                     playingId = "";
+                    if (reconnect != null) reconnect.cancel();
                     if (player != null) player.stop();
                     Ui.background(this, () -> portal.streamUrl(false, e), url -> {
                         startService(new Intent(this, RecordService.class)

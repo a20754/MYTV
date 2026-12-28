@@ -13,7 +13,6 @@ import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.media3.common.MediaItem;
-import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
@@ -28,6 +27,7 @@ public class RadioActivity extends Activity {
     private TextView title, playing;
     private Portal.Entry selected;
     private int request;
+    private Reconnect reconnect;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -92,21 +92,16 @@ public class RadioActivity extends Activity {
         player = new ExoPlayer.Builder(this, Playback.renderers(this))
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .build();
-        player.addListener(new Player.Listener() {
-            @Override
-            public void onPlayerError(PlaybackException error) {
-                if (Playback.recover(player, error)) return;
-                playing.setText("");
-                selected = null;
-                Ui.toast(RadioActivity.this, "Rádio indisponível neste momento");
-            }
-        });
+        reconnect = new Reconnect(player, this::restart,
+                () -> Ui.toast(this, "Sem sinal. A tentar ligar…"));
+        player.addListener(reconnect);
     }
 
     @Override
     protected void onStop() {
         super.onStop();
         request++;
+        if (reconnect != null) reconnect.cancel();
         selected = null;
         playing.setText("");
         if (player != null) player.release();
@@ -116,6 +111,7 @@ public class RadioActivity extends Activity {
     private void toggle(Portal.Entry e) {
         if (player == null) return;
         final int mine = ++request;
+        reconnect.cancel();
         player.stop();
         if (e == selected) {
             selected = null;
@@ -134,6 +130,21 @@ public class RadioActivity extends Activity {
             selected = null;
             playing.setText("");
             Ui.toast(this, ex.getMessage());
+        });
+    }
+
+    private void restart() {
+        final Portal.Entry e = selected;
+        final int mine = request;
+        if (e == null || player == null) return;
+        Ui.background(this, () -> portal.radioUrl(e), url -> {
+            if (mine != request || player == null) return;
+            player.stop();
+            player.setMediaItem(MediaItem.fromUri(url));
+            player.prepare();
+            player.play();
+        }, ex -> {
+            if (mine == request) reconnect.schedule();
         });
     }
 
