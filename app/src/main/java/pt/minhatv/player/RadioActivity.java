@@ -93,7 +93,7 @@ public class RadioActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .build();
         reconnect = new Reconnect(player, this::restart,
-                () -> Ui.toast(this, "Sem sinal. A tentar ligar…"));
+                () -> Ui.toast(this, "Sem sinal: " + reconnect.reason + ". A tentar ligar…"));
         player.addListener(reconnect);
     }
 

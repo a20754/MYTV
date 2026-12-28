@@ -8,6 +8,7 @@ import androidx.media3.exoplayer.ExoPlayer;
 
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.datasource.HttpDataSource;
 
 /**
  * Canais e rádios em direto: se o stream der erro, terminar, ficar a carregar ou congelar (por
@@ -21,12 +22,17 @@ final class Reconnect implements Player.Listener {
     private static final long FREEZE = 6000;
     private static final long CHECK = 1000;
     /** Ao fim destas tentativas avisa uma vez, e continua a tentar. */
-    private static final int WARN_AFTER = 5;
+    private static final int WARN_AFTER = 0;
+    /** Último motivo da falha, para mostrar no ecrã (nunca inclui o endereço). */
+    String reason = "";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExoPlayer player;
     private final Runnable restart, warn;
-    private final Runnable stalled = this::schedule;
+    private final Runnable stalled = () -> {
+        reason = "a carregar sem receber vídeo";
+        schedule();
+    };
     private final Runnable attempt;
     private final Runnable check = this::checkFrozen;
     private long lastProgress = -1, lastChange;
@@ -79,6 +85,7 @@ final class Reconnect implements Player.Listener {
             lastProgress = progress;
             lastChange = now;
         } else if (now - lastChange >= FREEZE) {
+            reason = "imagem parada";
             schedule();
             return;
         }
@@ -93,6 +100,11 @@ final class Reconnect implements Player.Listener {
             player.prepare();
             return;
         }
+        reason = error.getErrorCodeName();
+        if (error.getCause() instanceof HttpDataSource.InvalidResponseCodeException) {
+            reason = "o servidor respondeu "
+                    + ((HttpDataSource.InvalidResponseCodeException) error.getCause()).responseCode;
+        }
         if (!Playback.recover(player, error)) schedule();
     }
 
@@ -101,7 +113,10 @@ final class Reconnect implements Player.Listener {
         handler.removeCallbacks(stalled);
         handler.removeCallbacks(check);
         if (state == Player.STATE_BUFFERING) handler.postDelayed(stalled, STALL);
-        else if (state == Player.STATE_ENDED) schedule();
+        else if (state == Player.STATE_ENDED) {
+            reason = "o stream terminou";
+            schedule();
+        }
         else if (state == Player.STATE_READY) {
             handler.removeCallbacks(attempt);
             waiting = false;

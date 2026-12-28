@@ -178,7 +178,7 @@ public class PlayerActivity extends Activity {
                 .build();
         if (file == null && !films) {
             reconnect = new Reconnect(player, this::restart,
-                    () -> Ui.toast(this, "Sem sinal. A tentar ligar…"));
+                    () -> Ui.toast(this, "Sem sinal: " + reconnect.reason + ". A tentar ligar…"));
             player.addListener(reconnect);
         } else {
             player.addListener(new Player.Listener() {

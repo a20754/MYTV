@@ -256,7 +256,7 @@ public class LiveActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
                 .build();
         reconnect = new Reconnect(player, this::restartPreview,
-                () -> Ui.toast(this, "Sem sinal. A tentar ligar…"));
+                () -> Ui.toast(this, "Sem sinal: " + reconnect.reason + ". A tentar ligar…"));
         player.addListener(reconnect);
         preview.setPlayer(player);
         ui.post(clock);
