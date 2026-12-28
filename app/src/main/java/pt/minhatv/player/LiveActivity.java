@@ -445,13 +445,19 @@ public class LiveActivity extends Activity {
         if (Parental.locked(e)) {
             streamRequest++;
             playingId = "";
-            if (player != null) player.stop();
+            if (player != null) {
+                player.stop();
+                player.clearMediaItems();
+            }
             return;
         }
         if (!e.adult) Parental.lock();
         playingId = e.id;
         final int mine = ++streamRequest;
-        if (player != null) player.stop();
+        if (player != null) {
+            player.stop();
+            player.clearMediaItems(); // não deixa a imagem do canal anterior no ecrã
+        }
         Ui.background(this, () -> portal.streamUrl(false, e), url -> {
             if (mine != streamRequest || player == null) return;
             player.setMediaItem(MediaItem.fromUri(url));
@@ -571,7 +577,10 @@ public class LiveActivity extends Activity {
                     streamRequest++;
                     playingId = "";
                     if (reconnect != null) reconnect.cancel();
-                    if (player != null) player.stop();
+                    if (player != null) {
+                        player.stop();
+                        player.clearMediaItems(); // apaga a última imagem
+                    }
                     Ui.background(this, () -> portal.streamUrl(false, e), url -> {
                         startService(new Intent(this, RecordService.class)
                                 .putExtra("url", url).putExtra("name", e.name).putExtra("minutes", (int) minutes.get(i)));

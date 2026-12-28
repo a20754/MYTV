@@ -239,6 +239,8 @@ public class PlayerActivity extends Activity {
         }
         if (!e.adult) Parental.lock();
         final int mine = ++request;
+        player.stop();
+        player.clearMediaItems(); // não deixa a imagem do canal anterior no ecrã
         if (!films) BrowseActivity.current = index;
         if (films) Ui.toast(this, e.name + "   (▲ legendas)");
         else showProgram();
