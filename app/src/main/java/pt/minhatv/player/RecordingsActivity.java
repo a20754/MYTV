@@ -15,6 +15,11 @@ import java.util.Arrays;
 import java.util.List;
 
 public class RecordingsActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     private final List<File> files = new ArrayList<>();
     private ArrayAdapter<String> adapter;
     private final List<Portal.Entry> server = new ArrayList<>();

@@ -16,6 +16,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     private static final long EVERY = 15 * 60 * 1000L;
 
     private final Handler timer = new Handler(Looper.getMainLooper());
@@ -137,6 +142,12 @@ public class MainActivity extends Activity {
         Parental.lock(); // voltar ao menu volta a bloquear os adultos
         vpn.bind();
         timer.post(periodic);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Updater.check(this, store.config()); // se cancelou a instalação obrigatória, volta a pedir
     }
 
     @Override

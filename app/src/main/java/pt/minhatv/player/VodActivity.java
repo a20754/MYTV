@@ -21,6 +21,11 @@ import java.util.List;
 
 /** Filmes e séries (Xtream): categorias, capas e informação. */
 public class VodActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     private XtreamPortal portal;
     private boolean series;
     private ArrayAdapter<Portal.Entry> categories, items;

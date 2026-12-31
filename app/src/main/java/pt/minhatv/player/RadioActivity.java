@@ -21,6 +21,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 
 /** Lista de rádios: um toque liga, outro toque na mesma rádio desliga. */
 public class RadioActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     private Portal portal;
     private ExoPlayer player;
     private ArrayAdapter<Portal.Entry> stations;

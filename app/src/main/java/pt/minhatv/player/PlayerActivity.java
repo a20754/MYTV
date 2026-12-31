@@ -17,6 +17,11 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
 public class PlayerActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     private PlayerView view;
     private ChannelNumber number;
     private ExoPlayer player;
@@ -50,6 +55,27 @@ public class PlayerActivity extends Activity {
             touch.setOnLongClickListener(v -> {
                 channelList();
                 return true;
+            });
+            // Telemóvel: deslizar para cima ou para baixo muda de canal.
+            android.view.GestureDetector swipe = new android.view.GestureDetector(this,
+                    new android.view.GestureDetector.SimpleOnGestureListener() {
+                        @Override
+                        public boolean onFling(android.view.MotionEvent from, android.view.MotionEvent to,
+                                               float speedX, float speedY) {
+                            if (from == null || player == null) return false;
+                            float dy = to.getY() - from.getY();
+                            if (Math.abs(dy) < Ui.dp(PlayerActivity.this, 60)
+                                    || Math.abs(dy) < Math.abs(to.getX() - from.getX())) return false;
+                            int size = BrowseActivity.entries.size();
+                            change((index + (dy < 0 ? 1 : size - 1)) % size);
+                            return true;
+                        }
+                    });
+            touch.setOnTouchListener((v, event) -> {
+                if (!swipe.onTouchEvent(event)) return false;
+                v.cancelLongPress();
+                v.setPressed(false);
+                return true; // foi um deslize, não um toque
             });
             touch.setFocusable(false);
             root.addView(touch, new FrameLayout.LayoutParams(-1, -1));

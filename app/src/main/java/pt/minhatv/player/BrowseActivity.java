@@ -14,6 +14,11 @@ import java.util.List;
 
 /** Categorias à esquerda, canais ou filmes à direita. */
 public class BrowseActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     /** Partilhado com o leitor para mudar de canal. */
     static Portal portal;
     static final List<Portal.Entry> entries = new ArrayList<>();

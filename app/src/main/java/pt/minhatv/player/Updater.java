@@ -15,18 +15,45 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 
-/** Atualização publicada no painel. O Android pede sempre a confirmação de quem usa. */
+/**
+ * Atualização publicada no painel. Com "force": true, a app só deixa atualizar ou sair.
+ * O Android pode pedir a confirmação de quem usa antes de instalar.
+ */
 final class Updater {
     private static boolean offered;
 
+    private static boolean downloading;
+    private static AlertDialog forced;
+
     static void check(Activity a, JSONObject config) {
         JSONObject u = config.optJSONObject("update");
-        if (offered || u == null || a.isFinishing()) return;
+        boolean newer = false;
         try {
-            if (u.optInt("code") <= a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode) return;
-        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            newer = u != null && u.optInt("code")
+                    > a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode;
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            // a própria app existe sempre
+        }
+        boolean force = newer && (u.optBoolean("force") || u.optInt("force") == 1);
+        // O painel deixou de obrigar (ou retirou a atualização): liberta a app.
+        if (!force && forced != null) {
+            forced.dismiss();
+            forced = null;
+        }
+        if (!newer || a.isFinishing()) return;
+        if (force) {
+            if (downloading || forced != null && forced.isShowing() && forced.getOwnerActivity() == a) return;
+            forced = new AlertDialog.Builder(a).setTitle("Atualização obrigatória")
+                    .setMessage("Para continuar a usar a app, instale a nova versão.")
+                    .setCancelable(false)
+                    .setPositiveButton("Atualizar", (d, w) -> install(a, u))
+                    .setNegativeButton("Sair", (d, w) -> a.finishAffinity())
+                    .create();
+            forced.setOwnerActivity(a);
+            forced.show();
             return;
         }
+        if (offered) return;
         offered = true;
         new AlertDialog.Builder(a).setTitle("Há uma nova versão")
                 .setPositiveButton("Atualizar", (d, w) -> install(a, u))
@@ -34,13 +61,20 @@ final class Updater {
     }
 
     private static void install(Activity a, JSONObject u) {
+        if (downloading) return;
+        downloading = true;
         Ui.toast(a, "A descarregar a atualização…");
         Ui.background(a, () -> {
             String url = u.getString("url");
             if (!url.startsWith("https://")) throw new Exception("A atualização tem de vir por HTTPS");
             PackageInstaller installer = a.getPackageManager().getPackageInstaller();
-            int id = installer.createSession(new PackageInstaller.SessionParams(
-                    PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            // Android 12 ou superior: atualizar-se a si própria pode dispensar a confirmação.
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            }
+            int id = installer.createSession(params);
             try (PackageInstaller.Session session = installer.openSession(id)) {
                 MessageDigest sha = MessageDigest.getInstance("SHA-256");
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
@@ -66,9 +100,11 @@ final class Updater {
                         new Intent(a, InstallReceiver.class), flags).getIntentSender());
             }
             return true;
-        }, ok -> { }, e -> {
+        }, ok -> downloading = false, e -> {
+            downloading = false;
             offered = false;
             Ui.toast(a, "Não foi possível atualizar: " + e.getMessage());
+            check(a, new Store(a).config()); // se for obrigatória, volta a pedir
         });
     }
 }

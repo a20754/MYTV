@@ -49,6 +49,11 @@ import java.util.concurrent.Executors;
 
 /** Guia de TV: pré-visualização, programa atual e seguinte, e opções do canal. */
 public class LiveActivity extends Activity {
+    @Override
+    protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(Phone.wrap(base));
+    }
+
     private static final String FAVORITES = "★ Favoritos";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
