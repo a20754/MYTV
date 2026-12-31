@@ -51,7 +51,11 @@ public class PlayerActivity extends Activity {
             view.setUseController(false);
             // Tocar no ecrã abre a escolha do número.
             View touch = new View(this);
-            touch.setOnClickListener(v -> number.ask());
+            // Telemóvel: o toque mostra as setas; na TV continua a pedir o número.
+            touch.setOnClickListener(v -> {
+                if (Phone.is(getApplicationContext())) toggleArrows();
+                else number.ask();
+            });
             touch.setOnLongClickListener(v -> {
                 channelList();
                 return true;
@@ -66,8 +70,7 @@ public class PlayerActivity extends Activity {
                             float dy = to.getY() - from.getY();
                             if (Math.abs(dy) < Ui.dp(PlayerActivity.this, 60)
                                     || Math.abs(dy) < Math.abs(to.getX() - from.getX())) return false;
-                            int size = BrowseActivity.entries.size();
-                            change((index + (dy < 0 ? 1 : size - 1)) % size);
+                            step(dy < 0 ? 1 : -1);
                             return true;
                         }
                     });
@@ -93,6 +96,48 @@ public class PlayerActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+    }
+
+    private android.widget.LinearLayout arrows;
+    private final Runnable hideArrows = () -> arrows.setVisibility(View.GONE);
+
+    /** Canal seguinte (+1) ou anterior (-1), dando a volta no fim da lista. */
+    private void step(int by) {
+        int size = BrowseActivity.entries.size();
+        if (size > 0) change((index + by + size) % size);
+    }
+
+    private void toggleArrows() {
+        if (arrows == null) {
+            arrows = new android.widget.LinearLayout(this);
+            arrows.setOrientation(android.widget.LinearLayout.VERTICAL);
+            arrow("▲", () -> step(1));
+            arrow("▼", () -> step(-1));
+            arrow("Canais", this::channelList);
+            arrow("Nº", () -> number.ask());
+            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(Ui.dp(this, 120), -2,
+                    android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+            at.rightMargin = Ui.dp(this, 32);
+            ((FrameLayout) view.getParent()).addView(arrows, at);
+        } else if (arrows.getVisibility() == View.VISIBLE) {
+            arrows.removeCallbacks(hideArrows);
+            arrows.setVisibility(View.GONE);
+            return;
+        }
+        arrows.setVisibility(View.VISIBLE);
+        keepArrows();
+    }
+
+    private void arrow(String text, Runnable action) {
+        Ui.button(this, arrows, text, () -> {
+            keepArrows();
+            action.run();
+        });
+    }
+
+    private void keepArrows() {
+        arrows.removeCallbacks(hideArrows);
+        arrows.postDelayed(hideArrows, 5000);
     }
 
     private void goTo(int n) {
@@ -170,6 +215,7 @@ public class PlayerActivity extends Activity {
         banner.addView(clock);
         root.addView(banner, new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM));
         banner.postDelayed(hideBanner, 6000);
+        if (arrows != null) arrows.bringToFront();
         Ui.background(this, () -> BrowseActivity.portal.epg(e), list -> {
             if (channel != index) return;
             java.text.DateFormat hour = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT);
