@@ -57,6 +57,12 @@ final class Playback {
     private static String lastChannel = "";
     private static int tries;
     private static long lastError;
+    /** Canal em que o servidor não entregou uma playlist HLS válida: não volta a ser tentado assim. */
+    private static String noHls = "";
+
+    private static String channelOf(String url) {
+        return url.replaceAll("\\.(ts|m3u8)(?=$|\\?)", "");
+    }
 
     /**
      * Tenta recuperar sozinho: primeiro como HLS, depois alterna entre .ts e .m3u8 (canais em direto)
@@ -68,7 +74,7 @@ final class Playback {
         if (item == null || item.localConfiguration == null) return false;
         android.net.Uri uri = item.localConfiguration.uri;
         String url = uri.toString();
-        String channel = url.replaceAll("\\.(ts|m3u8)(?=$|\\?)", "");
+        String channel = channelOf(url);
         long now = android.os.SystemClock.elapsedRealtime();
         // Outro canal, ou passou muito tempo desde o último erro: recomeça a contagem.
         if (!channel.equals(lastChannel) || now - lastError > 60000) tries = 0;
@@ -76,9 +82,16 @@ final class Playback {
         lastError = now;
         if (++tries > MAX_TRIES) return false;
         boolean film = url.contains("/movie/") || url.contains("/series/");
-        if (!film && tries % 2 == 1) {
-            url = url.matches(".*\\.ts($|\\?.*)") ? url.replaceFirst("\\.ts(?=$|\\?)", ".m3u8")
-                    : url.replaceFirst("\\.m3u8(?=$|\\?)", ".ts");
+        // Playlist inválida: o HLS não serve neste canal, volta ao .ts e fica lá.
+        if (error.errorCode == PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED) {
+            noHls = channel;
+            if (!film) url = url.replaceFirst("\\.m3u8(?=$|\\?)", ".ts");
+        } else if (!film && tries % 2 == 1) {
+            if (url.matches(".*\\.m3u8($|\\?.*)")) {
+                url = url.replaceFirst("\\.m3u8(?=$|\\?)", ".ts");
+            } else if (!channel.equals(noHls)) {
+                url = url.replaceFirst("\\.ts(?=$|\\?)", ".m3u8");
+            }
         }
         final MediaItem next = MediaItem.fromUri(url);
         new android.os.Handler(player.getApplicationLooper()).postDelayed(() -> {
@@ -95,7 +108,8 @@ final class Playback {
         MediaItem item = player.getCurrentMediaItem();
         if (error.errorCode != PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
                 || item == null || item.localConfiguration == null
-                || item.localConfiguration.mimeType != null) return false;
+                || item.localConfiguration.mimeType != null
+                || channelOf(item.localConfiguration.uri.toString()).equals(noHls)) return false;
         player.setMediaItem(item.buildUpon().setMimeType(MimeTypes.APPLICATION_M3U8).build());
         player.prepare();
         player.play();
